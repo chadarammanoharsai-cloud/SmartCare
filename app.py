@@ -13,6 +13,8 @@ from flask import (
 )
 from werkzeug.security import check_password_hash
 
+from database import create_database
+
 app = Flask(__name__)
 
 # Secure Session Secret Key
@@ -20,6 +22,9 @@ app.secret_key = os.environ.get(
     "SECRET_KEY",
     "local-demo-secret-key-change-before-deployment"
 )
+
+# Create database tables automatically
+create_database()
 
 
 # Database Connection
