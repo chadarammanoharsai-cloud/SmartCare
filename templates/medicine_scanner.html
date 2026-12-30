@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SmartCare - Medicine Scanner</title>
 
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -29,14 +31,18 @@
             box-shadow: 0 3px 10px #ccc;
         }
 
-        .option {
+        .option, button {
             display: block;
             background: #008b8b;
             color: white;
             padding: 15px;
             margin: 20px 0;
+            border: none;
             border-radius: 8px;
             cursor: pointer;
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 16px;
         }
 
         input {
@@ -46,6 +52,15 @@
         #preview {
             max-width: 100%;
             margin-top: 15px;
+            display: none;
+        }
+
+        #result {
+            background: #eefafa;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 8px;
+            overflow-wrap: anywhere;
         }
 
         .home {
@@ -91,19 +106,66 @@
 
     <p id="message"></p>
 
+    <button id="scanButton" onclick="scanMedicine()" disabled>
+        🔍 Identify Medicine Text
+    </button>
+
+    <div id="result" style="display:none;">
+        <h3>Scanned Text</h3>
+        <p id="medicineText"></p>
+        <p><strong>Note:</strong> OCR text is not a verified medicine identification or dosage instruction. Confirm the medicine with a pharmacist or doctor.</p>
+    </div>
+
 </div>
 
 <script>
+    let selectedFile = null;
+
     function showImage(input) {
         if (input.files && input.files[0]) {
-            const file = input.files[0];
+            selectedFile = input.files[0];
 
             document.getElementById("preview").src =
-                URL.createObjectURL(file);
+                URL.createObjectURL(selectedFile);
+
+            document.getElementById("preview").style.display = "block";
 
             document.getElementById("message").innerText =
-                "Photo selected: " + file.name;
+                "Photo selected: " + selectedFile.name;
+
+            document.getElementById("scanButton").disabled = false;
+            document.getElementById("result").style.display = "none";
         }
+    }
+
+    async function scanMedicine() {
+        if (!selectedFile) return;
+
+        const button = document.getElementById("scanButton");
+        const message = document.getElementById("message");
+
+        button.disabled = true;
+        message.innerText = "Please wait... Reading medicine text.";
+
+        try {
+            const result = await Tesseract.recognize(
+                selectedFile,
+                "eng"
+            );
+
+            const text = result.data.text.trim();
+
+            document.getElementById("medicineText").innerText =
+                text || "No readable text found. Try a clearer photo.";
+
+            document.getElementById("result").style.display = "block";
+            message.innerText = "Scan completed!";
+        } catch (error) {
+            message.innerText =
+                "Unable to scan. Check your internet connection and try again.";
+        }
+
+        button.disabled = false;
     }
 </script>
 
