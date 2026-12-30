@@ -1,12 +1,25 @@
 
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+import os
 import sqlite3
+
+from flask import (
+    Flask,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    session,
+    flash
+)
 from werkzeug.security import check_password_hash
 
 app = Flask(__name__)
 
-# Session Secret Key
-app.secret_key = "SmartCare_Demo_Secret_Key_2026"
+# Secure Session Secret Key
+app.secret_key = os.environ.get(
+    "SECRET_KEY",
+    "local-demo-secret-key-change-before-deployment"
+)
 
 
 # Database Connection
@@ -96,7 +109,7 @@ def medicine_scanner():
     return render_template("medicine_scanner.html")
 
 
-# Staff Login Page
+# Staff Login
 @app.route("/staff-login", methods=["GET", "POST"])
 def staff_login():
 
@@ -114,7 +127,9 @@ def staff_login():
 
         conn.close()
 
-        if staff and check_password_hash(staff["password"], password):
+        if staff and check_password_hash(
+            staff["password"], password
+        ):
             session["staff"] = username
             return redirect(url_for("staff_dashboard"))
 
@@ -171,6 +186,7 @@ def update_op():
     try:
         waiting = int(request.form.get("waiting"))
         remaining = int(request.form.get("remaining"))
+
     except (ValueError, TypeError):
         flash("Please enter valid numbers.")
         return redirect(url_for("staff_dashboard"))
@@ -181,7 +197,11 @@ def update_op():
         "OP Completed"
     ]
 
-    if status not in allowed_statuses or waiting < 0 or remaining < 0:
+    if (
+        status not in allowed_statuses
+        or waiting < 0
+        or remaining < 0
+    ):
         flash("Invalid OP details.")
         return redirect(url_for("staff_dashboard"))
 
@@ -193,14 +213,21 @@ def update_op():
     ).fetchone()
 
     if doctor:
+
         conn.execute("""
             UPDATE op_status
             SET status = ?, waiting = ?, remaining = ?
             WHERE doctor_name = ?
-        """, (status, waiting, remaining, doctor_name))
+        """, (
+            status,
+            waiting,
+            remaining,
+            doctor_name
+        ))
 
         conn.commit()
         flash("OP details updated successfully!")
+
     else:
         flash("Doctor not found.")
 
@@ -219,7 +246,10 @@ def update_beds():
     bed_type = request.form.get("bed_type")
 
     try:
-        available_beds = int(request.form.get("available_beds"))
+        available_beds = int(
+            request.form.get("available_beds")
+        )
+
     except (ValueError, TypeError):
         flash("Please enter a valid bed count.")
         return redirect(url_for("staff_dashboard"))
@@ -227,19 +257,35 @@ def update_beds():
     conn = get_db_connection()
 
     bed = conn.execute(
-        "SELECT total_beds FROM bed_availability WHERE bed_type = ?",
+        """
+        SELECT total_beds
+        FROM bed_availability
+        WHERE bed_type = ?
+        """,
         (bed_type,)
     ).fetchone()
 
     if not bed:
+
         flash("Bed category not found.")
 
-    elif available_beds < 0 or available_beds > bed["total_beds"]:
-        flash("Available beds must be between 0 and total beds.")
+    elif (
+        available_beds < 0
+        or available_beds > bed["total_beds"]
+    ):
+
+        flash(
+            "Available beds must be between 0 and total beds."
+        )
 
     else:
+
         conn.execute(
-            "UPDATE bed_availability SET available_beds = ? WHERE bed_type = ?",
+            """
+            UPDATE bed_availability
+            SET available_beds = ?
+            WHERE bed_type = ?
+            """,
             (available_beds, bed_type)
         )
 
@@ -251,5 +297,6 @@ def update_beds():
     return redirect(url_for("staff_dashboard"))
 
 
+# Run Application
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
