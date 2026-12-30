@@ -1,0 +1,81 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SmartCare - Staff Login</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7fa;
+            text-align: center;
+            margin: 0;
+        }
+
+        header {
+            background: #008b8b;
+            color: white;
+            padding: 20px;
+        }
+
+        .login-box {
+            background: white;
+            width: 320px;
+            margin: 70px auto;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 3px 10px #ccc;
+        }
+
+        input {
+            width: 90%;
+            padding: 12px;
+            margin: 12px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        button {
+            background: #008b8b;
+            color: white;
+            padding: 12px;
+            width: 100%;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>SmartCare</h1>
+</header>
+
+<div class="login-box">
+
+    <h2>Staff Login</h2>
+
+    <form method="POST" action="/staff-login">
+
+        <input type="text"
+               name="username"
+               placeholder="Enter Username"
+               required>
+
+        <input type="password"
+               name="password"
+               placeholder="Enter Password"
+               required>
+
+        <button type="submit">Login</button>
+
+    </form>
+
+    <p>Hospital Staff Only</p>
+
+</div>
+
+</body>
+</html>

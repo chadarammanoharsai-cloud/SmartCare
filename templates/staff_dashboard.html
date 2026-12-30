@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SmartCare - Staff Dashboard</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7fa;
+            margin: 0;
+        }
+
+        header {
+            background: #008b8b;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 30px auto;
+            padding: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            box-shadow: 0 3px 10px #ccc;
+        }
+
+        input, select {
+            padding: 10px;
+            margin: 8px 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button {
+            background: #008b8b;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        .logout {
+            color: white;
+            text-decoration: none;
+        }
+
+        h2 {
+            color: #008b8b;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>SmartCare Staff Dashboard</h1>
+    <p>Welcome, Hospital Staff</p>
+    <a class="logout" href="/logout">Logout</a>
+</header>
+
+<div class="container">
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <p style="color: green;">{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+
+    <!-- Doctor OP Management -->
+    <h2>Doctor OP Management</h2>
+
+    {% for doctor in op_status %}
+
+    <div class="card">
+
+        <h3>{{ doctor.doctor_name }}</h3>
+
+        <p>Current Status: {{ doctor.status }}</p>
+        <p>Patients Waiting: {{ doctor.waiting }}</p>
+        <p>Remaining Slots: {{ doctor.remaining }}</p>
+
+        <form method="POST" action="/update-op">
+
+            <input type="hidden"
+                   name="doctor_name"
+                   value="{{ doctor.doctor_name }}">
+
+            <label>OP Status</label>
+
+            <select name="status" required>
+                <option value="OP Not Started">OP Not Started</option>
+                <option value="OP Running">OP Running</option>
+                <option value="OP Completed">OP Completed</option>
+            </select>
+
+            <label>Patients Waiting</label>
+
+            <input type="number"
+                   name="waiting"
+                   min="0"
+                   value="{{ doctor.waiting }}"
+                   required>
+
+            <label>Remaining Slots</label>
+
+            <input type="number"
+                   name="remaining"
+                   min="0"
+                   value="{{ doctor.remaining }}"
+                   required>
+
+            <button type="submit">Update OP Details</button>
+
+        </form>
+
+    </div>
+
+    {% endfor %}
+
+
+    <!-- Hospital Bed Management -->
+    <h2>Hospital Bed Management</h2>
+
+    {% for bed in beds %}
+
+    <div class="card">
+
+        <h3>{{ bed.bed_type }}</h3>
+
+        <p>Total Beds: {{ bed.total_beds }}</p>
+        <p>Available Beds: {{ bed.available_beds }}</p>
+
+        <form method="POST" action="/update-beds">
+
+            <input type="hidden"
+                   name="bed_type"
+                   value="{{ bed.bed_type }}">
+
+            <label>Available Beds</label>
+
+            <input type="number"
+                   name="available_beds"
+                   min="0"
+                   max="{{ bed.total_beds }}"
+                   value="{{ bed.available_beds }}"
+                   required>
+
+            <button type="submit">Update Bed Details</button>
+
+        </form>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+</body>
+</html>

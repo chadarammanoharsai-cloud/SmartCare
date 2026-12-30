@@ -1,0 +1,139 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SmartCare - Live OP Status</title>
+
+    <meta http-equiv="refresh" content="30">
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7fa;
+            margin: 0;
+            text-align: center;
+        }
+
+        header {
+            background: #008b8b;
+            color: white;
+            padding: 20px;
+        }
+
+        .home-button {
+            display: inline-block;
+            background: #008b8b;
+            color: white;
+            padding: 10px 20px;
+            text-decoration: none;
+            border-radius: 5px;
+            margin: 15px;
+        }
+
+        .home-button:hover {
+            background: #006666;
+        }
+
+        h2 {
+            margin-top: 35px;
+            color: #234;
+        }
+
+        .container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 25px;
+            padding: 30px;
+        }
+
+        .card {
+            background: white;
+            width: 260px;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 10px #ccc;
+        }
+
+        .running {
+            color: green;
+            font-weight: bold;
+        }
+
+        .completed {
+            color: red;
+            font-weight: bold;
+        }
+
+        .not-started {
+            color: orange;
+            font-weight: bold;
+        }
+
+        .doctor-link {
+            color: #008b8b;
+            text-decoration: none;
+            margin: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- Home Button -->
+<div style="text-align: left;">
+    <a href="{{ url_for('home') }}" class="home-button">
+        🏠 Home
+    </a>
+</div>
+
+<header>
+    <h1>🏥 SmartCare</h1>
+</header>
+
+<h2>Live OP Status</h2>
+
+<p>Check current OP availability before visiting the hospital.</p>
+
+<div class="container">
+
+    {% for doctor in op_status %}
+
+    <div class="card">
+
+        <h3>{{ doctor.doctor_name }}</h3>
+
+        {% if doctor.status == "OP Running" %}
+
+            <p class="running">{{ doctor.status }}</p>
+
+        {% elif doctor.status == "OP Not Started" %}
+
+            <p class="not-started">{{ doctor.status }}</p>
+
+        {% else %}
+
+            <p class="completed">{{ doctor.status }}</p>
+
+        {% endif %}
+
+        <p>Patients Waiting: {{ doctor.waiting }}</p>
+
+        <p>Remaining Slots: {{ doctor.remaining }}</p>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+<a href="{{ url_for('doctor_info') }}" class="doctor-link">
+    👨‍⚕️ Doctor Information
+</a>
+
+</body>
+</html>

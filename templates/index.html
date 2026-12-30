@@ -1,0 +1,162 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SmartCare - Hospital Assistance</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .card {
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 15px #aaa;
+        }
+
+        .card a {
+            display: block;
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .coming-soon {
+            opacity: 0.8;
+            cursor: not-allowed;
+        }
+
+        nav a {
+            margin: 0 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">🏥 SmartCare</div>
+
+    <nav>
+        <a href="#home">Home</a>
+        <a href="#services">Services</a>
+        <a href="#about">About</a>
+        <a href="{{ url_for('staff_login') }}">Staff Login</a>
+    </nav>
+</header>
+
+
+<!-- Home Section -->
+<section class="hero" id="home">
+
+    <div class="hero-content">
+
+        <h1>Your Health, Our Priority</h1>
+
+        <p>Smart Hospital Information and Patient Assistance System</p>
+
+        <a href="#services" class="btn">Explore Services</a>
+
+    </div>
+
+</section>
+
+
+<!-- Services Section -->
+<section class="services" id="services">
+
+    <h2>Our Services</h2>
+
+    <p class="subtitle">Access hospital information easily</p>
+
+    <div class="cards">
+
+        <!-- Doctor Information -->
+        <div class="card">
+            <a href="{{ url_for('doctor_info') }}">
+                <div class="emoji">👨‍⚕️</div>
+                <h3>Doctor Information</h3>
+                <p>Check doctor details and availability.</p>
+            </a>
+        </div>
+
+
+        <!-- Live OP Status -->
+        <div class="card">
+            <a href="{{ url_for('live_op_status') }}">
+                <div class="emoji">🩺</div>
+                <h3>Live OP Status</h3>
+                <p>Check OP availability and remaining slots.</p>
+            </a>
+        </div>
+
+
+        <!-- Bed Availability -->
+        <div class="card">
+            <a href="{{ url_for('bed_availability') }}">
+                <div class="emoji">🛏️</div>
+                <h3>Bed Availability</h3>
+                <p>Check ICU and general ward vacancies.</p>
+            </a>
+        </div>
+
+
+        <!-- Medicine Scanner - Connected -->
+        <div class="card">
+            <a href="{{ url_for('medicine_scanner') }}">
+                <div class="emoji">💊</div>
+                <h3>Medicine Scanner</h3>
+                <p>Scan medicine strips and tablets.</p>
+            </a>
+        </div>
+
+
+        <!-- Medicine Reminder -->
+        <div class="card coming-soon"
+             onclick="showComingSoon('Medicine Reminder')">
+
+            <div class="emoji">⏰</div>
+            <h3>Medicine Reminder</h3>
+            <p>Set reminders for taking medicines.</p>
+        </div>
+
+
+        <!-- QR Scanner -->
+        <div class="card coming-soon"
+             onclick="showComingSoon('QR Scanner')">
+
+            <div class="emoji">📱</div>
+            <h3>QR Scanner</h3>
+            <p>Access hospital information using QR codes.</p>
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- Footer -->
+<footer id="about">
+
+    <p>© 2026 SmartCare | Smart Hospital Assistance System</p>
+
+    <p>Designed to make healthcare information accessible.</p>
+
+</footer>
+
+
+<script>
+    function showComingSoon(feature) {
+        alert(feature + " feature is coming soon!");
+    }
+</script>
+
+</body>
+</html>

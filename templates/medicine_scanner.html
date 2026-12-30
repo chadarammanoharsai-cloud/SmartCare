@@ -1,0 +1,111 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartCare - Medicine Scanner</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7fa;
+            margin: 0;
+            text-align: center;
+        }
+
+        header {
+            background: #008b8b;
+            color: white;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            max-width: 500px;
+            margin: 40px auto;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 10px #ccc;
+        }
+
+        .option {
+            display: block;
+            background: #008b8b;
+            color: white;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        input {
+            display: none;
+        }
+
+        #preview {
+            max-width: 100%;
+            margin-top: 15px;
+        }
+
+        .home {
+            display: inline-block;
+            margin: 20px;
+            color: #008b8b;
+            text-decoration: none;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>🏥 SmartCare</h1>
+    <h2>💊 Medicine Scanner</h2>
+</header>
+
+<a class="home" href="/">🏠 Home</a>
+
+<div class="container">
+
+    <h2>Scan Your Medicine</h2>
+
+    <p>Choose a medicine strip or tablet photo.</p>
+
+    <label class="option" for="strip">
+        📦 Scan Medicine Strip
+    </label>
+
+    <input type="file" id="strip" accept="image/*"
+           capture="environment" onchange="showImage(this)">
+
+    <label class="option" for="tablet">
+        💊 Scan Tablet
+    </label>
+
+    <input type="file" id="tablet" accept="image/*"
+           capture="environment" onchange="showImage(this)">
+
+    <img id="preview" alt="Medicine preview">
+
+    <p id="message"></p>
+
+</div>
+
+<script>
+    function showImage(input) {
+        if (input.files && input.files[0]) {
+            const file = input.files[0];
+
+            document.getElementById("preview").src =
+                URL.createObjectURL(file);
+
+            document.getElementById("message").innerText =
+                "Photo selected: " + file.name;
+        }
+    }
+</script>
+
+</body>
+</html>
