@@ -2,94 +2,97 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SmartCare - Medicine Scanner</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartCare - Medicine Scanner</title>
 
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f4f7fa;
-            margin: 0;
-            text-align: center;
-        }
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f4f7fa;
+    margin: 0;
+    text-align: center;
+}
 
-        header {
-            background: #008b8b;
-            color: white;
-            padding: 20px;
-        }
+header {
+    background: #008b8b;
+    color: white;
+    padding: 20px;
+}
 
-        .container {
-            background: white;
-            max-width: 550px;
-            margin: 40px auto;
-            padding: 25px;
-            border-radius: 12px;
-            box-shadow: 0 3px 10px #ccc;
-        }
+.container {
+    background: white;
+    max-width: 550px;
+    margin: 30px auto;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px #ccc;
+}
 
-        .option, button {
-            display: block;
-            background: #008b8b;
-            color: white;
-            padding: 15px;
-            margin: 20px 0;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            width: 100%;
-            box-sizing: border-box;
-            font-size: 16px;
-        }
+.option, button {
+    display: block;
+    background: #008b8b;
+    color: white;
+    padding: 15px;
+    margin: 15px 0;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    width: 100%;
+    box-sizing: border-box;
+    font-size: 16px;
+}
 
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
 
-        input { display: none; }
+input {
+    display: none;
+}
 
-        #preview {
-            max-width: 100%;
-            margin-top: 15px;
-            display: none;
-        }
+#preview {
+    max-width: 100%;
+    max-height: 300px;
+    margin-top: 15px;
+    display: none;
+}
 
-        #result {
-            background: #eefafa;
-            padding: 15px;
-            margin-top: 20px;
-            border-radius: 8px;
-            text-align: left;
-            overflow-wrap: anywhere;
-        }
+#result {
+    background: #eefafa;
+    padding: 15px;
+    margin-top: 20px;
+    border-radius: 8px;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
 
-        .detail {
-            background: white;
-            padding: 12px;
-            margin: 10px 0;
-            border-radius: 8px;
-        }
+.detail {
+    background: white;
+    padding: 12px;
+    margin: 10px 0;
+    border-radius: 8px;
+}
 
-        .detail strong {
-            color: #008b8b;
-        }
+.detail strong {
+    color: #008b8b;
+}
 
-        #medicineText {
-            white-space: pre-wrap;
-        }
+#medicineText {
+    white-space: pre-wrap;
+}
 
-        .home {
-            display: inline-block;
-            margin: 20px;
-            color: #008b8b;
-            text-decoration: none;
-            font-weight: bold;
-        }
-    </style>
+.home {
+    display: inline-block;
+    margin: 15px;
+    color: #008b8b;
+    text-decoration: none;
+    font-weight: bold;
+}
+</style>
 </head>
 
 <body>
@@ -97,6 +100,7 @@
 <header>
     <h1>🏥 SmartCare</h1>
     <h2>💊 Medicine Scanner</h2>
+    <p>Scan and identify your medicines</p>
 </header>
 
 <a class="home" href="/">🏠 Home</a>
@@ -110,21 +114,24 @@
         📦 Scan Medicine Strip
     </label>
 
-    <input type="file" id="strip" accept="image/*"
-           capture="environment" onchange="showImage(this)">
+    <input type="file" id="strip"
+    accept="image/*" capture="environment"
+    onchange="showImage(this)">
 
     <label class="option" for="tablet">
         💊 Scan Tablet
     </label>
 
-    <input type="file" id="tablet" accept="image/*"
-           capture="environment" onchange="showImage(this)">
+    <input type="file" id="tablet"
+    accept="image/*" capture="environment"
+    onchange="showImage(this)">
 
     <img id="preview" alt="Medicine preview">
 
     <p id="message"></p>
 
-    <button id="scanButton" onclick="scanMedicine()" disabled>
+    <button id="scanButton"
+    onclick="scanMedicine()" disabled>
         🔍 Identify Medicine
     </button>
 
@@ -155,88 +162,154 @@
         <h3>Complete Scanned Text</h3>
         <div class="detail" id="medicineText"></div>
 
-        <p><strong>Safety Note:</strong> These details are extracted using OCR and may contain errors. They are not verified medical advice. Confirm medicine identity and dosage with a doctor or pharmacist.</p>
+        <p><strong>Safety Note:</strong>
+        OCR results may contain errors. Always verify medicine
+        identity and dosage with a doctor or pharmacist.
+        Do not use OCR results to decide when or how much medicine
+        to take.</p>
 
     </div>
 
 </div>
 
 <script>
-    let selectedFile = null;
 
-    function showImage(input) {
-        if (input.files && input.files[0]) {
-            selectedFile = input.files[0];
+let selectedFile = null;
+let previewURL = null;
 
-            document.getElementById("preview").src =
-                URL.createObjectURL(selectedFile);
+function showImage(input) {
 
-            document.getElementById("preview").style.display = "block";
+    if (input.files && input.files[0]) {
 
-            document.getElementById("message").innerText =
-                "Photo selected: " + selectedFile.name;
+        selectedFile = input.files[0];
 
-            document.getElementById("scanButton").disabled = false;
-            document.getElementById("result").style.display = "none";
-        }
-    }
-
-    async function scanMedicine() {
-        if (!selectedFile) return;
-
-        const button = document.getElementById("scanButton");
-        const message = document.getElementById("message");
-
-        button.disabled = true;
-        message.innerText = "Scanning... Please wait.";
-
-        try {
-            const result = await Tesseract.recognize(
-                selectedFile, "eng"
-            );
-
-            const text = result.data.text.trim();
-
-            document.getElementById("medicineText").innerText =
-                text || "No readable text found.";
-
-            // Extract possible details from OCR text
-            const lines = text.split(/\n/).map(line => line.trim())
-                              .filter(line => line.length > 0);
-
-            const nameMatch = text.match(/\bDolo\s*650\b/i);
-            const genericMatch = text.match(/\bParacetamol\b/i);
-            const strengthMatch = text.match(/\b\d+\s*mg\b/i);
-            const manufacturerMatch = text.match(
-                /Micro Labs Limited/i
-            );
-
-            document.getElementById("name").innerText =
-                nameMatch ? nameMatch[0] : "Not identified";
-
-            document.getElementById("generic").innerText =
-                genericMatch ? genericMatch[0] : "Not identified";
-
-            document.getElementById("strength").innerText =
-                strengthMatch ? strengthMatch[0] : "Not identified";
-
-            document.getElementById("manufacturer").innerText =
-                manufacturerMatch ? manufacturerMatch[0] :
-                "Not identified";
-
-            document.getElementById("result").style.display = "block";
-
-            message.innerText = text
-                ? "Scan completed!"
-                : "No readable text found. Try another photo.";
-
-        } catch (error) {
-            message.innerText =
-                "Unable to scan. Check internet and try again.";
+        if (previewURL) {
+            URL.revokeObjectURL(previewURL);
         }
 
-        button.disabled = false;
+        previewURL = URL.createObjectURL(selectedFile);
+
+        document.getElementById("preview").src = previewURL;
+        document.getElementById("preview").style.display = "block";
+
+        document.getElementById("message").innerText =
+            "Photo selected successfully!";
+
+        document.getElementById("scanButton").disabled = false;
+
+        document.getElementById("result").style.display = "none";
     }
+}
+
+
+async function scanMedicine() {
+
+    if (!selectedFile) return;
+
+    const button = document.getElementById("scanButton");
+    const message = document.getElementById("message");
+
+    button.disabled = true;
+    message.innerText = "Scanning medicine... Please wait.";
+
+    try {
+
+        const result = await Tesseract.recognize(
+            selectedFile,
+            "eng",
+            {
+                logger: info => {
+                    if (info.status === "recognizing text") {
+                        message.innerText =
+                            "Reading medicine text: " +
+                            Math.round(info.progress * 100) + "%";
+                    }
+                }
+            }
+        );
+
+        const text = result.data.text.trim();
+
+        document.getElementById("medicineText").innerText =
+            text || "No readable text found.";
+
+        const cleanText = text.replace(/\s+/g, " ");
+
+        // Find medicine strength
+        const strengthMatch = cleanText.match(
+            /\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU)\b/i
+        );
+
+        // Find possible manufacturer
+        const manufacturerMatch = cleanText.match(
+            /(?:manufactured by|marketed by|mfg\.?\s*by)\s*[:\-]?\s*([^,\n.]+)/i
+        );
+
+        // Common generic medicine names
+        const genericMedicines = [
+            "Paracetamol",
+            "Ibuprofen",
+            "Cetirizine",
+            "Amoxicillin",
+            "Azithromycin",
+            "Metformin",
+            "Pantoprazole",
+            "Omeprazole",
+            "Aspirin",
+            "Diclofenac",
+            "Ciprofloxacin",
+            "Vitamin C"
+        ];
+
+        let generic = "Not identified";
+
+        for (const medicine of genericMedicines) {
+            if (new RegExp("\\b" + medicine.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(cleanText)) {
+                generic = medicine;
+                break;
+            }
+        }
+
+        // Detect medicine name from first useful text line
+        const lines = text.split(/\n/)
+            .map(line => line.trim())
+            .filter(line => line.length > 2);
+
+        let medicineName = "Not identified";
+
+        if (lines.length > 0) {
+            medicineName = lines[0];
+        }
+
+        document.getElementById("name").innerText =
+            medicineName;
+
+        document.getElementById("generic").innerText =
+            generic;
+
+        document.getElementById("strength").innerText =
+            strengthMatch ? strengthMatch[0] : "Not identified";
+
+        document.getElementById("manufacturer").innerText =
+            manufacturerMatch ? manufacturerMatch[1].trim() :
+            "Not identified";
+
+        document.getElementById("result").style.display = "block";
+
+        message.innerText = text
+            ? "Scan completed! Please verify the extracted information."
+            : "No readable text found. Try a clearer photo.";
+
+    } catch (error) {
+
+        message.innerText =
+            "Scanning failed. Check your internet connection and try again.";
+
+    }
+
+    button.disabled = false;
+}
+
 </script>
 
 </body>
