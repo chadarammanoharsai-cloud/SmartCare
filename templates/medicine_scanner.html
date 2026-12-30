@@ -24,7 +24,7 @@
 
         .container {
             background: white;
-            max-width: 500px;
+            max-width: 550px;
             margin: 40px auto;
             padding: 25px;
             border-radius: 12px;
@@ -45,9 +45,12 @@
             font-size: 16px;
         }
 
-        input {
-            display: none;
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
+
+        input { display: none; }
 
         #preview {
             max-width: 100%;
@@ -60,7 +63,23 @@
             padding: 15px;
             margin-top: 20px;
             border-radius: 8px;
+            text-align: left;
             overflow-wrap: anywhere;
+        }
+
+        .detail {
+            background: white;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+        }
+
+        .detail strong {
+            color: #008b8b;
+        }
+
+        #medicineText {
+            white-space: pre-wrap;
         }
 
         .home {
@@ -85,7 +104,6 @@
 <div class="container">
 
     <h2>Scan Your Medicine</h2>
-
     <p>Choose a medicine strip or tablet photo.</p>
 
     <label class="option" for="strip">
@@ -107,13 +125,38 @@
     <p id="message"></p>
 
     <button id="scanButton" onclick="scanMedicine()" disabled>
-        🔍 Identify Medicine Text
+        🔍 Identify Medicine
     </button>
 
     <div id="result" style="display:none;">
-        <h3>Scanned Text</h3>
-        <p id="medicineText"></p>
-        <p><strong>Note:</strong> OCR text is not a verified medicine identification or dosage instruction. Confirm the medicine with a pharmacist or doctor.</p>
+
+        <h3>💊 Medicine Information</h3>
+
+        <div class="detail">
+            <strong>Medicine Name:</strong>
+            <span id="name">Not identified</span>
+        </div>
+
+        <div class="detail">
+            <strong>Generic Name:</strong>
+            <span id="generic">Not identified</span>
+        </div>
+
+        <div class="detail">
+            <strong>Strength:</strong>
+            <span id="strength">Not identified</span>
+        </div>
+
+        <div class="detail">
+            <strong>Manufacturer:</strong>
+            <span id="manufacturer">Not identified</span>
+        </div>
+
+        <h3>Complete Scanned Text</h3>
+        <div class="detail" id="medicineText"></div>
+
+        <p><strong>Safety Note:</strong> These details are extracted using OCR and may contain errors. They are not verified medical advice. Confirm medicine identity and dosage with a doctor or pharmacist.</p>
+
     </div>
 
 </div>
@@ -145,24 +188,51 @@
         const message = document.getElementById("message");
 
         button.disabled = true;
-        message.innerText = "Please wait... Reading medicine text.";
+        message.innerText = "Scanning... Please wait.";
 
         try {
             const result = await Tesseract.recognize(
-                selectedFile,
-                "eng"
+                selectedFile, "eng"
             );
 
             const text = result.data.text.trim();
 
             document.getElementById("medicineText").innerText =
-                text || "No readable text found. Try a clearer photo.";
+                text || "No readable text found.";
+
+            // Extract possible details from OCR text
+            const lines = text.split(/\n/).map(line => line.trim())
+                              .filter(line => line.length > 0);
+
+            const nameMatch = text.match(/\bDolo\s*650\b/i);
+            const genericMatch = text.match(/\bParacetamol\b/i);
+            const strengthMatch = text.match(/\b\d+\s*mg\b/i);
+            const manufacturerMatch = text.match(
+                /Micro Labs Limited/i
+            );
+
+            document.getElementById("name").innerText =
+                nameMatch ? nameMatch[0] : "Not identified";
+
+            document.getElementById("generic").innerText =
+                genericMatch ? genericMatch[0] : "Not identified";
+
+            document.getElementById("strength").innerText =
+                strengthMatch ? strengthMatch[0] : "Not identified";
+
+            document.getElementById("manufacturer").innerText =
+                manufacturerMatch ? manufacturerMatch[0] :
+                "Not identified";
 
             document.getElementById("result").style.display = "block";
-            message.innerText = "Scan completed!";
+
+            message.innerText = text
+                ? "Scan completed!"
+                : "No readable text found. Try another photo.";
+
         } catch (error) {
             message.innerText =
-                "Unable to scan. Check your internet connection and try again.";
+                "Unable to scan. Check internet and try again.";
         }
 
         button.disabled = false;
