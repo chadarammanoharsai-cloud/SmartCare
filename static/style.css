@@ -17,6 +17,7 @@
 
 html {
     scroll-behavior: smooth;
+    scroll-padding-top: 20px;
 }
 
 body {
@@ -24,6 +25,11 @@ body {
     color: var(--text);
     background: #f6faff;
     line-height: 1.5;
+    overflow-x: hidden;
+}
+
+img {
+    max-width: 100%;
 }
 
 /* NAVIGATION */
@@ -111,6 +117,7 @@ body {
     font-weight: 700;
     font-size: 13px;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 .register-button {
@@ -279,6 +286,7 @@ body {
     text-decoration: none;
     color: var(--navy);
     border-right: 1px solid #b7d8e8;
+    min-width: 0;
 }
 
 .quick-item:last-child {
@@ -399,6 +407,7 @@ body {
     color: var(--text);
     box-shadow: 0 5px 18px rgba(12, 57, 91, .06);
     transition: transform .2s, box-shadow .2s;
+    min-width: 0;
 }
 
 .service-card:hover {
@@ -468,6 +477,7 @@ body {
     border-radius: 50%;
     font-size: 28px;
     font-weight: 800;
+    flex-shrink: 0;
 }
 
 .emergency-heading small {
@@ -500,10 +510,12 @@ body {
     border: 1px solid #f5dada;
     border-radius: 13px;
     padding: 16px;
+    min-width: 0;
 }
 
 .emergency-card > span {
     font-size: 30px;
+    flex-shrink: 0;
 }
 
 .emergency-card h3 {
@@ -532,13 +544,6 @@ body {
     padding: 9px 11px;
     font-size: 11px;
     font-weight: 700;
-}
-
-.emergency-note {
-    text-align: center;
-    margin-top: 20px;
-    color: #8b5559;
-    font-size: 12px;
 }
 
 /* FOOTER */
@@ -577,7 +582,7 @@ body {
     font-size: 28px;
 }
 
-/* RESPONSIVE DESIGN */
+/* TABLET */
 
 @media (max-width: 1050px) {
     .navbar {
@@ -609,10 +614,24 @@ body {
     }
 }
 
+/* MOBILE */
+
 @media (max-width: 650px) {
+    body {
+        font-size: 14px;
+    }
+
     .navbar {
         padding: 12px 4%;
-        gap: 12px;
+        gap: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .brand {
+        justify-content: center;
+        width: 100%;
     }
 
     .brand-icon {
@@ -629,59 +648,105 @@ body {
     }
 
     .nav-links {
-        gap: 13px;
+        order: 2;
+        display: flex;
+        width: 100%;
+        gap: 18px;
         overflow-x: auto;
         justify-content: flex-start;
+        padding: 12px 2px;
+        border-top: 1px solid #edf2f6;
+        border-bottom: 1px solid #edf2f6;
+        scrollbar-width: none;
+    }
+
+    .nav-links::-webkit-scrollbar {
+        display: none;
     }
 
     .nav-links a {
-        font-size: 12px;
+        font-size: 13px;
         white-space: nowrap;
     }
 
     .nav-actions {
+        order: 3;
+        display: flex;
         width: 100%;
-        justify-content: flex-start;
+        justify-content: center;
+        align-items: center;
         flex-wrap: wrap;
+        gap: 10px;
+        margin: 0;
     }
 
     .nav-button, .language-button {
-        padding: 8px 12px;
-        font-size: 12px;
+        padding: 10px 15px;
+        font-size: 13px;
     }
 
     .hero {
-        min-height: 490px;
-        padding: 80px 6% 40px;
+        min-height: 500px;
+        padding: 90px 6% 35px;
         background-position: center center;
+        align-items: center;
     }
 
     .hero-overlay {
         background: linear-gradient(90deg,
             rgba(5, 37, 70, .94),
-            rgba(5, 49, 83, .65));
+            rgba(5, 49, 83, .72));
+    }
+
+    .hero-content {
+        width: 100%;
+    }
+
+    .hero-tag {
+        font-size: 10px;
+        padding: 6px 10px;
     }
 
     .hero h1 {
-        font-size: 39px;
+        font-size: clamp(34px, 9vw, 42px);
     }
 
     .hero-content > p {
         font-size: 14px;
+        line-height: 1.7;
+    }
+
+    .hero-buttons {
+        gap: 10px;
+    }
+
+    .hero-buttons a {
+        text-align: center;
+        padding: 12px 15px;
+        font-size: 13px;
     }
 
     .hero-message {
         top: 12px;
-        right: 5%;
-        padding: 8px 12px;
+        left: 6%;
+        right: auto;
+        padding: 7px 12px;
     }
 
     .heart-icon {
-        font-size: 26px;
+        font-size: 25px;
+    }
+
+    .hero-message strong {
+        font-size: 12px;
+    }
+
+    .hero-message p {
+        font-size: 10px;
     }
 
     .trust-points {
-        gap: 10px;
+        gap: 10px 15px;
         font-size: 11px;
     }
 
@@ -700,65 +765,145 @@ body {
         border-bottom: none;
     }
 
+    .quick-icon {
+        width: 48px;
+        height: 48px;
+        font-size: 27px;
+    }
+
+    .quick-item strong {
+        font-size: 14px;
+    }
+
+    .quick-item small {
+        font-size: 11px;
+    }
+
     .services-section {
         padding: 38px 5%;
     }
 
-    .section-heading h2 {
-        font-size: 25px;
+    .section-heading h2,
+    .dashboard-heading h2 {
+        font-size: 24px;
+    }
+
+    .section-heading p,
+    .dashboard-heading p {
+        font-size: 13px;
     }
 
     .services-grid {
         grid-template-columns: 1fr;
+        gap: 13px;
     }
 
     .service-card {
-        padding: 18px;
+        padding: 17px 15px;
+        gap: 12px;
+    }
+
+    .service-icon {
+        width: 45px;
+        height: 45px;
+        font-size: 23px;
+    }
+
+    .service-card h3 {
+        font-size: 16px;
     }
 
     .patient-dashboard {
         margin: 20px 4%;
-        padding: 18px;
+        padding: 18px 14px;
     }
 
     .dashboard-links {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
     }
 
     .dashboard-links a {
         padding: 13px 9px;
         font-size: 12px;
+        overflow-wrap: anywhere;
     }
 
     .emergency-section {
         padding: 30px 4%;
     }
 
+    .emergency-heading h2 {
+        font-size: 21px;
+    }
+
+    .emergency-heading p {
+        font-size: 12px;
+    }
+
+    .emergency-grid {
+        grid-template-columns: 1fr;
+    }
+
     .emergency-card {
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: 35px 1fr;
+        gap: 10px;
+        padding: 14px;
+    }
+
+    .emergency-card > span {
+        grid-row: span 2;
     }
 
     .call-button {
-        margin-left: 43px;
+        grid-column: 2;
+        margin-left: 0;
+        justify-self: start;
+    }
+
+    .emergency-note {
+        font-size: 11px;
+        line-height: 1.6;
     }
 
     .footer {
         flex-direction: column;
         text-align: center;
+        gap: 12px;
+        padding: 25px 5%;
     }
 }
 
+/* SMALL MOBILE */
+
 @media (max-width: 380px) {
+    .brand strong {
+        font-size: 21px;
+    }
+
+    .nav-button, .language-button {
+        padding: 9px 11px;
+        font-size: 12px;
+    }
+
+    .hero {
+        min-height: 520px;
+    }
+
     .hero h1 {
         font-size: 33px;
     }
 
-    .dashboard-links {
-        grid-template-columns: 1fr;
+    .hero-buttons {
+        flex-direction: column;
     }
 
     .hero-buttons a {
         width: 100%;
-        text-align: center;
+    }
+
+    .dashboard-links {
+        grid-template-columns: 1fr;
     }
 }
