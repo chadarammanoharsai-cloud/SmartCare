@@ -1,86 +1,521 @@
 
 import os
 import sqlite3
+import secrets
+import json
+import urllib.request
+import urllib.parse
+import urllib.error
+
+from datetime import datetime
+from functools import wraps
 
 from flask import (
-    Flask,
-    render_template,
-    request,
-    redirect,
-    url_for,
-    session,
-    flash
+    Flask, render_template, request,
+    redirect, url_for, session, flash, jsonify
 )
-from werkzeug.security import check_password_hash
-
-from database import create_database
+from werkzeug.security import (
+    check_password_hash,
+    generate_password_hash
+)
 
 app = Flask(__name__)
 
-# Secure Session Secret Key
 app.secret_key = os.environ.get(
     "SECRET_KEY",
     "local-demo-secret-key-change-before-deployment"
 )
 
-# Create database tables automatically
-create_database()
+SMARTCARE_QR_TOKEN = os.environ.get(
+    "SMARTCARE_QR_TOKEN",
+    "SMARTCARE-HOSPITAL-2026"
+)
+
+RXNORM_API = "https://rxnav.nlm.nih.gov/REST"
 
 
+# --------------------------------------------------
 # Database Connection
+# --------------------------------------------------
+
 def get_db_connection():
     conn = sqlite3.connect("smartcare.db")
     conn.row_factory = sqlite3.Row
     return conn
 
 
-# Doctor Information
-doctors = [
-    {
-        "name": "Dr. Ravi Kumar",
-        "specialization": "General Physician",
-        "days": "Monday - Saturday",
-        "time": "9:00 AM - 1:00 PM",
-        "status": "Available"
-    },
-    {
-        "name": "Dr. Priya Sharma",
-        "specialization": "Cardiologist",
-        "days": "Monday - Friday",
-        "time": "10:00 AM - 2:00 PM",
-        "status": "Available"
-    },
-    {
-        "name": "Dr. Arun",
-        "specialization": "Orthopedic",
-        "days": "Tuesday - Saturday",
-        "time": "9:00 AM - 12:00 PM",
-        "status": "Not Available"
-    }
-]
+# --------------------------------------------------
+# Medicine Reminder Table
+# --------------------------------------------------
+
+def create_medicine_reminders_table():
+
+    conn = get_db_connection()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS medicine_reminders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            medicine_name TEXT NOT NULL,
+            dosage TEXT,
+            period TEXT NOT NULL,
+            reminder_time TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    conn.commit()
+    conn.close()
 
 
+# --------------------------------------------------
+# Patient Database Setup and Migration
+# --------------------------------------------------
+
+def initialize_patient_privacy():
+
+    conn = get_db_connection()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS patients (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            full_name TEXT NOT NULL,
+            username TEXT NOT NULL UNIQUE,
+            password TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    for table in ["medicine_reminders", "medicine_history"]:
+
+        table_exists = conn.execute("""
+            SELECT name
+            FROM sqlite_master
+            WHERE type = 'table' AND name = ?
+        """, (table,)).fetchone()
+
+        if table_exists:
+
+            columns = [
+                row["name"]
+                for row in conn.execute(
+                    f"PRAGMA table_info({table})"
+                ).fetchall()
+            ]
+
+            if "patient_id" not in columns:
+                conn.execute(
+                    f"ALTER TABLE {table} ADD COLUMN patient_id INTEGER"
+                )
+
+            if table == "medicine_history":
+
+                if "expiry_date" not in columns:
+                    conn.execute("""
+                        ALTER TABLE medicine_history
+                        ADD COLUMN expiry_date TEXT
+                    """)
+
+                if "expiry_status" not in columns:
+                    conn.execute("""
+                        ALTER TABLE medicine_history
+                        ADD COLUMN expiry_status TEXT
+                    """)
+
+    conn.commit()
+    conn.close()
+
+
+# --------------------------------------------------
+# Dynamic Doctor Management Database
+# --------------------------------------------------
+
+def initialize_doctor_management():
+
+    conn = get_db_connection()
+
+    # Create doctors table
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS doctors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            specialization TEXT NOT NULL,
+            days TEXT NOT NULL,
+            time TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Available',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # Ensure OP table exists
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS op_status (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_name TEXT NOT NULL UNIQUE,
+            status TEXT DEFAULT 'OP Not Started',
+            waiting INTEGER DEFAULT 0,
+            remaining INTEGER DEFAULT 0
+        )
+    """)
+
+    # Original three doctors.
+    # Existing records are not overwritten.
+    default_doctors = [
+        {
+            "name": "Dr. Ravi Kumar",
+            "specialization": "General Physician",
+            "days": "Monday - Saturday",
+            "time": "9:00 AM - 1:00 PM",
+            "status": "Available"
+        },
+        {
+            "name": "Dr. Priya Sharma",
+            "specialization": "Cardiologist",
+            "days": "Monday - Friday",
+            "time": "10:00 AM - 2:00 PM",
+            "status": "Available"
+        },
+        {
+            "name": "Dr. Arun",
+            "specialization": "Orthopedic",
+            "days": "Tuesday - Saturday",
+            "time": "9:00 AM - 12:00 PM",
+            "status": "Not Available"
+        }
+    ]
+
+    for doctor in default_doctors:
+
+        conn.execute("""
+            INSERT OR IGNORE INTO doctors
+            (name, specialization, days, time, status)
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            doctor["name"],
+            doctor["specialization"],
+            doctor["days"],
+            doctor["time"],
+            doctor["status"]
+        ))
+
+        # Create OP record only if it does not already exist.
+        # Existing OP values are preserved.
+        conn.execute("""
+            INSERT OR IGNORE INTO op_status
+            (doctor_name, status, waiting, remaining)
+            VALUES (?, 'OP Not Started', 0, 0)
+        """, (doctor["name"],))
+
+    conn.commit()
+    conn.close()
+
+
+# --------------------------------------------------
+# Login Protection
+# --------------------------------------------------
+
+def patient_required(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if "patient_id" not in session:
+
+            if request.path.startswith("/api/"):
+                return jsonify({
+                    "success": False,
+                    "message": "Patient login expired. Please login again.",
+                    "results": []
+                }), 401
+
+            flash("Please login to access your personal medicine details.")
+            return redirect(url_for("patient_login"))
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+def staff_required(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if "staff" not in session:
+            flash("Staff login is required.")
+            return redirect(url_for("staff_login"))
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+# --------------------------------------------------
+# RxNorm Helper Functions
+# --------------------------------------------------
+
+def rxnorm_get_json(endpoint, params):
+
+    query = urllib.parse.urlencode(params)
+    api_url = RXNORM_API + "/" + endpoint + "?" + query
+
+    api_request = urllib.request.Request(
+        api_url,
+        headers={
+            "User-Agent": "SmartCare-Medicine-Scanner/1.0",
+            "Accept": "application/json"
+        }
+    )
+
+    with urllib.request.urlopen(
+        api_request,
+        timeout=15
+    ) as response:
+
+        response_text = response.read().decode("utf-8")
+        return json.loads(response_text)
+
+
+def rxnorm_exact_search(search_term):
+
+    api_data = rxnorm_get_json(
+        "drugs.json",
+        {"name": search_term}
+    )
+
+    drug_group = api_data.get("drugGroup", {})
+    concept_groups = drug_group.get("conceptGroup") or []
+
+    results = []
+
+    for group in concept_groups:
+
+        concepts = group.get("conceptProperties") or []
+
+        for concept in concepts:
+
+            results.append({
+                "rxcui": concept.get("rxcui", ""),
+                "name": concept.get("name", ""),
+                "synonym": concept.get("synonym", ""),
+                "type": concept.get("tty", ""),
+                "match_type": "Exact"
+            })
+
+            if len(results) >= 20:
+                return results
+
+    return results
+
+
+def rxnorm_approximate_search(search_term):
+
+    api_data = rxnorm_get_json(
+        "approximateTerm.json",
+        {
+            "term": search_term,
+            "maxEntries": 10,
+            "option": 1
+        }
+    )
+
+    approximate_group = api_data.get(
+        "approximateGroup", {}
+    )
+
+    candidates = approximate_group.get("candidate") or []
+
+    if isinstance(candidates, dict):
+        candidates = [candidates]
+
+    results = []
+
+    for candidate in candidates:
+
+        results.append({
+            "rxcui": candidate.get("rxcui", ""),
+            "name": candidate.get("name", ""),
+            "synonym": "",
+            "type": candidate.get("tty", ""),
+            "score": candidate.get("score", ""),
+            "rank": candidate.get("rank", ""),
+            "match_type": "Approximate"
+        })
+
+    return results
+
+
+# --------------------------------------------------
 # Home Page
+# --------------------------------------------------
+
 @app.route("/")
 def home():
     return render_template("index.html")
 
 
-# Doctor Information
+# --------------------------------------------------
+# Patient Registration
+# --------------------------------------------------
+
+@app.route("/patient-register", methods=["GET", "POST"])
+def patient_register():
+
+    if request.method == "POST":
+
+        full_name = request.form.get(
+            "full_name", ""
+        ).strip()
+
+        username = request.form.get(
+            "username", ""
+        ).strip().lower()
+
+        password = request.form.get(
+            "password", ""
+        )
+
+        confirm_password = request.form.get(
+            "confirm_password", ""
+        )
+
+        if not full_name or not username or not password:
+            flash("Please fill in all required fields.")
+            return redirect(url_for("patient_register"))
+
+        if len(full_name) > 100 or len(username) > 50:
+            flash("Name or username is too long.")
+            return redirect(url_for("patient_register"))
+
+        if len(password) < 8:
+            flash("Password must contain at least 8 characters.")
+            return redirect(url_for("patient_register"))
+
+        if password != confirm_password:
+            flash("Passwords do not match.")
+            return redirect(url_for("patient_register"))
+
+        conn = get_db_connection()
+
+        try:
+
+            conn.execute("""
+                INSERT INTO patients
+                (full_name, username, password)
+                VALUES (?, ?, ?)
+            """, (
+                full_name,
+                username,
+                generate_password_hash(password)
+            ))
+
+            conn.commit()
+
+            flash("Registration successful! Please login.")
+            return redirect(url_for("patient_login"))
+
+        except sqlite3.IntegrityError:
+            flash("This username is already registered.")
+
+        finally:
+            conn.close()
+
+    return render_template("patient_register.html")
+
+
+# --------------------------------------------------
+# Patient Login
+# --------------------------------------------------
+
+@app.route("/patient-login", methods=["GET", "POST"])
+def patient_login():
+
+    if request.method == "POST":
+
+        username = request.form.get(
+            "username", ""
+        ).strip().lower()
+
+        password = request.form.get(
+            "password", ""
+        )
+
+        conn = get_db_connection()
+
+        patient = conn.execute("""
+            SELECT *
+            FROM patients
+            WHERE username = ?
+        """, (username,)).fetchone()
+
+        conn.close()
+
+        if patient and check_password_hash(
+            patient["password"], password
+        ):
+
+            session["patient_id"] = patient["id"]
+            session["patient_name"] = patient["full_name"]
+
+            flash("Login successful!")
+            return redirect(url_for("medicine_reminder"))
+
+        flash("Invalid username or password.")
+
+    return render_template("patient_login.html")
+
+
+# --------------------------------------------------
+# Patient Logout
+# --------------------------------------------------
+
+@app.route("/patient-logout")
+def patient_logout():
+
+    session.pop("patient_id", None)
+    session.pop("patient_name", None)
+
+    flash("You have logged out successfully.")
+
+    return redirect(url_for("home"))
+
+
+# --------------------------------------------------
+# Doctor Information - Public View Only
+# --------------------------------------------------
+
 @app.route("/doctors")
 def doctor_info():
-    return render_template("doctors.html", doctors=doctors)
+
+    conn = get_db_connection()
+
+    records = conn.execute("""
+        SELECT *
+        FROM doctors
+        ORDER BY id ASC
+    """).fetchall()
+
+    conn.close()
+
+    return render_template(
+        "doctors.html",
+        doctors=records
+    )
 
 
-# Live OP Status
+# --------------------------------------------------
+# Live OP Status - Public
+# --------------------------------------------------
+
 @app.route("/op-status")
 def live_op_status():
 
     conn = get_db_connection()
 
-    records = conn.execute(
-        "SELECT * FROM op_status"
-    ).fetchall()
+    records = conn.execute("""
+        SELECT *
+        FROM op_status
+        ORDER BY id ASC
+    """).fetchall()
 
     conn.close()
 
@@ -90,7 +525,10 @@ def live_op_status():
     )
 
 
-# Hospital Bed Availability
+# --------------------------------------------------
+# Hospital Bed Availability - Public
+# --------------------------------------------------
+
 @app.route("/beds")
 def bed_availability():
 
@@ -108,13 +546,831 @@ def bed_availability():
     )
 
 
-# Medicine Scanner
+# --------------------------------------------------
+# Staff Login Protection for Doctor Management
+# --------------------------------------------------
+
+@app.route("/add-doctor", methods=["POST"])
+@staff_required
+def add_doctor():
+
+    name = request.form.get("name", "").strip()
+    specialization = request.form.get(
+        "specialization", ""
+    ).strip()
+
+    days = request.form.get("days", "").strip()
+    time = request.form.get("time", "").strip()
+    status = request.form.get("status", "").strip()
+
+    allowed_statuses = [
+        "Available",
+        "Not Available",
+        "On Leave"
+    ]
+
+    if not all([name, specialization, days, time, status]):
+        flash("Please fill in all doctor details.")
+        return redirect(url_for("staff_dashboard"))
+
+    if (
+        len(name) > 100
+        or len(specialization) > 100
+        or len(days) > 150
+        or len(time) > 100
+        or status not in allowed_statuses
+    ):
+        flash("Invalid doctor information.")
+        return redirect(url_for("staff_dashboard"))
+
+    conn = get_db_connection()
+
+    try:
+
+        conn.execute("""
+            INSERT INTO doctors
+            (name, specialization, days, time, status)
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            name,
+            specialization,
+            days,
+            time,
+            status
+        ))
+
+        # Automatically create OP information for the new doctor.
+        conn.execute("""
+            INSERT INTO op_status
+            (doctor_name, status, waiting, remaining)
+            VALUES (?, 'OP Not Started', 0, 0)
+        """, (name,))
+
+        conn.commit()
+
+        flash("New doctor added successfully!")
+
+    except sqlite3.IntegrityError:
+
+        conn.rollback()
+        flash("A doctor with this name already exists.")
+
+    except sqlite3.Error:
+
+        conn.rollback()
+        app.logger.exception("Doctor creation failed")
+        flash("Unable to add doctor. Please try again.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("staff_dashboard"))
+
+
+# --------------------------------------------------
+# Edit Doctor - Staff Only
+# --------------------------------------------------
+
+@app.route("/edit-doctor/<int:doctor_id>", methods=["POST"])
+@staff_required
+def edit_doctor(doctor_id):
+
+    name = request.form.get("name", "").strip()
+
+    specialization = request.form.get(
+        "specialization", ""
+    ).strip()
+
+    days = request.form.get("days", "").strip()
+    time = request.form.get("time", "").strip()
+    status = request.form.get("status", "").strip()
+
+    allowed_statuses = [
+        "Available",
+        "Not Available",
+        "On Leave"
+    ]
+
+    if not all([name, specialization, days, time, status]):
+        flash("Please fill in all doctor details.")
+        return redirect(url_for("staff_dashboard"))
+
+    if (
+        len(name) > 100
+        or len(specialization) > 100
+        or len(days) > 150
+        or len(time) > 100
+        or status not in allowed_statuses
+    ):
+        flash("Invalid doctor information.")
+        return redirect(url_for("staff_dashboard"))
+
+    conn = get_db_connection()
+
+    try:
+
+        doctor = conn.execute("""
+            SELECT name
+            FROM doctors
+            WHERE id = ?
+        """, (doctor_id,)).fetchone()
+
+        if not doctor:
+            flash("Doctor not found.")
+            return redirect(url_for("staff_dashboard"))
+
+        old_name = doctor["name"]
+
+        conn.execute("""
+            UPDATE doctors
+            SET name = ?,
+                specialization = ?,
+                days = ?,
+                time = ?,
+                status = ?
+            WHERE id = ?
+        """, (
+            name,
+            specialization,
+            days,
+            time,
+            status,
+            doctor_id
+        ))
+
+        # Keep the OP record linked to the updated doctor name.
+        conn.execute("""
+            UPDATE op_status
+            SET doctor_name = ?
+            WHERE doctor_name = ?
+        """, (
+            name,
+            old_name
+        ))
+
+        conn.commit()
+
+        flash("Doctor details updated successfully!")
+
+    except sqlite3.IntegrityError:
+
+        conn.rollback()
+        flash("Another doctor already uses this name.")
+
+    except sqlite3.Error:
+
+        conn.rollback()
+        app.logger.exception("Doctor update failed")
+        flash("Unable to update doctor details.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("staff_dashboard"))
+
+
+# --------------------------------------------------
+# Delete Doctor - Staff Only
+# --------------------------------------------------
+
+@app.route("/delete-doctor/<int:doctor_id>", methods=["POST"])
+@staff_required
+def delete_doctor(doctor_id):
+
+    conn = get_db_connection()
+
+    try:
+
+        doctor = conn.execute("""
+            SELECT name
+            FROM doctors
+            WHERE id = ?
+        """, (doctor_id,)).fetchone()
+
+        if not doctor:
+            flash("Doctor not found.")
+            return redirect(url_for("staff_dashboard"))
+
+        doctor_name = doctor["name"]
+
+        # Delete matching OP record and doctor in one transaction.
+        conn.execute("""
+            DELETE FROM op_status
+            WHERE doctor_name = ?
+        """, (doctor_name,))
+
+        conn.execute("""
+            DELETE FROM doctors
+            WHERE id = ?
+        """, (doctor_id,))
+
+        conn.commit()
+
+        flash("Doctor deleted successfully!")
+
+    except sqlite3.Error:
+
+        conn.rollback()
+        app.logger.exception("Doctor deletion failed")
+        flash("Unable to delete doctor. Please try again.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("staff_dashboard"))
+
+
+# --------------------------------------------------
+# Medicine Scanner - Patient Only
+# --------------------------------------------------
+
 @app.route("/medicine-scanner")
+@patient_required
 def medicine_scanner():
     return render_template("medicine_scanner.html")
 
 
+# --------------------------------------------------
+# RxNorm Medicine Database Lookup - Patient Only
+# --------------------------------------------------
+
+@app.route("/api/medicine-lookup", methods=["POST"])
+@patient_required
+def medicine_lookup():
+
+    data = request.get_json(silent=True) or {}
+
+    search_term = str(
+        data.get("search_term", "")
+    ).strip()
+
+    if not search_term:
+        return jsonify({
+            "success": False,
+            "message": "Please provide a medicine name.",
+            "results": []
+        }), 400
+
+    if len(search_term) > 100:
+        return jsonify({
+            "success": False,
+            "message": "Search term is too long.",
+            "results": []
+        }), 400
+
+    search_aliases = {
+        "paracetamol": "acetaminophen",
+        "calpol": "acetaminophen",
+        "dolo": "acetaminophen",
+        "dolo 650": "acetaminophen",
+        "crocin": "acetaminophen"
+    }
+
+    normalized_term = search_term.lower().strip()
+
+    terms_to_try = []
+
+    mapped_term = search_aliases.get(normalized_term)
+
+    if mapped_term:
+        terms_to_try.append(mapped_term)
+
+    terms_to_try.append(search_term)
+
+    unique_terms = []
+
+    for term in terms_to_try:
+        if term.lower() not in [
+            item.lower() for item in unique_terms
+        ]:
+            unique_terms.append(term)
+
+    try:
+
+        results = []
+        matched_term = ""
+        search_method = ""
+
+        for term in unique_terms:
+
+            results = rxnorm_exact_search(term)
+
+            if results:
+                matched_term = term
+                search_method = "Exact"
+                break
+
+        if not results:
+
+            for term in unique_terms:
+
+                results = rxnorm_approximate_search(term)
+
+                if results:
+                    matched_term = term
+                    search_method = "Approximate"
+                    break
+
+        return jsonify({
+            "success": True,
+            "source": "RxNorm - U.S. National Library of Medicine",
+            "search_term": search_term,
+            "matched_term": matched_term,
+            "search_method": search_method,
+            "match_found": len(results) > 0,
+            "results": results,
+            "message": (
+                "Medicine database results found."
+                if results
+                else "No matching medicine found in RxNorm. OCR information is available, but the medicine is not verified by this database."
+            )
+        })
+
+    except urllib.error.HTTPError as error:
+
+        app.logger.warning(
+            "RxNorm HTTP error: %s", error.code
+        )
+
+        return jsonify({
+            "success": False,
+            "error_code": "RXNORM_HTTP_ERROR",
+            "message": "RxNorm service returned an HTTP error. Please try again later.",
+            "results": []
+        }), 502
+
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        ConnectionError
+    ) as error:
+
+        app.logger.warning(
+            "RxNorm connection error: %s", error
+        )
+
+        return jsonify({
+            "success": False,
+            "error_code": "RXNORM_CONNECTION_ERROR",
+            "message": "Unable to connect to the medicine database. Please check your internet connection and try again.",
+            "results": []
+        }), 502
+
+    except json.JSONDecodeError as error:
+
+        app.logger.warning(
+            "RxNorm returned invalid JSON: %s", error
+        )
+
+        return jsonify({
+            "success": False,
+            "error_code": "RXNORM_INVALID_RESPONSE",
+            "message": "The medicine database returned an invalid response.",
+            "results": []
+        }), 502
+
+    except Exception:
+
+        app.logger.exception(
+            "Unexpected RxNorm lookup error"
+        )
+
+        return jsonify({
+            "success": False,
+            "error_code": "LOOKUP_FAILED",
+            "message": "Medicine database lookup failed. OCR information is still available.",
+            "results": []
+        }), 500
+
+
+# --------------------------------------------------
+# QR Scanner - Public
+# --------------------------------------------------
+
+@app.route("/qr-scanner")
+def qr_scanner():
+    return render_template("qr_scanner.html")
+
+
+@app.route("/validate-hospital-qr", methods=["POST"])
+def validate_hospital_qr():
+
+    data = request.get_json(silent=True) or {}
+
+    scanned_code = str(
+        data.get("qr_code", "")
+    ).strip()
+
+    if not scanned_code:
+        return jsonify({
+            "success": False,
+            "message": "No QR code detected."
+        }), 400
+
+    if secrets.compare_digest(
+        scanned_code,
+        SMARTCARE_QR_TOKEN
+    ):
+        return jsonify({
+            "success": True,
+            "message": "Valid SmartCare Hospital QR Code!",
+            "redirect_url": url_for("home")
+        })
+
+    return jsonify({
+        "success": False,
+        "message": "Invalid QR Code."
+    }), 400
+
+
+# --------------------------------------------------
+# Medicine Timings
+# --------------------------------------------------
+
+MEDICINE_TIMINGS = {
+    "Before Breakfast": "time_before_breakfast",
+    "After Breakfast": "time_after_breakfast",
+    "Before Lunch": "time_before_lunch",
+    "After Lunch": "time_after_lunch",
+    "Before Dinner": "time_before_dinner",
+    "After Dinner": "time_after_dinner"
+}
+
+
+# --------------------------------------------------
+# Medicine Reminder Page - Patient Only
+# --------------------------------------------------
+
+@app.route("/medicine-reminder")
+@patient_required
+def medicine_reminder():
+
+    conn = get_db_connection()
+
+    reminders = conn.execute("""
+        SELECT *
+        FROM medicine_reminders
+        WHERE patient_id = ?
+        ORDER BY reminder_time ASC
+    """, (session["patient_id"],)).fetchall()
+
+    conn.close()
+
+    return render_template(
+        "medicine_reminder.html",
+        reminders=reminders
+    )
+
+
+# --------------------------------------------------
+# Save Medicine Reminders - Patient Only
+# --------------------------------------------------
+
+@app.route("/save-reminder", methods=["POST"])
+@patient_required
+def save_reminder():
+
+    medicine_name = request.form.get(
+        "medicine_name", ""
+    ).strip()
+
+    dosage = request.form.get(
+        "dosage", ""
+    ).strip()
+
+    selected_periods = request.form.getlist("periods")
+
+    if not medicine_name:
+        flash("Please enter medicine name.")
+        return redirect(url_for("medicine_reminder"))
+
+    if len(medicine_name) > 100 or len(dosage) > 100:
+        flash("Medicine name or dosage is too long.")
+        return redirect(url_for("medicine_reminder"))
+
+    if not selected_periods:
+        flash("Please select at least one medicine timing.")
+        return redirect(url_for("medicine_reminder"))
+
+    if (
+        len(selected_periods) != len(set(selected_periods))
+        or any(period not in MEDICINE_TIMINGS for period in selected_periods)
+    ):
+        flash("Please select valid medicine timings.")
+        return redirect(url_for("medicine_reminder"))
+
+    validated_reminders = []
+
+    for period in selected_periods:
+
+        time_field = MEDICINE_TIMINGS[period]
+
+        reminder_time = request.form.get(
+            time_field, ""
+        ).strip()
+
+        try:
+            datetime.strptime(reminder_time, "%H:%M")
+
+        except ValueError:
+            flash("Please select a valid time for " + period + ".")
+            return redirect(url_for("medicine_reminder"))
+
+        validated_reminders.append((period, reminder_time))
+
+    patient_id = session["patient_id"]
+
+    conn = get_db_connection()
+
+    try:
+
+        for period, reminder_time in validated_reminders:
+
+            existing = conn.execute("""
+                SELECT id
+                FROM medicine_reminders
+                WHERE patient_id = ?
+                AND LOWER(TRIM(medicine_name)) = LOWER(TRIM(?))
+                AND LOWER(TRIM(COALESCE(dosage, ''))) = LOWER(TRIM(?))
+                AND period = ?
+            """, (
+                patient_id,
+                medicine_name,
+                dosage,
+                period
+            )).fetchone()
+
+            if existing:
+
+                conn.execute("""
+                    UPDATE medicine_reminders
+                    SET reminder_time = ?
+                    WHERE id = ? AND patient_id = ?
+                """, (
+                    reminder_time,
+                    existing["id"],
+                    patient_id
+                ))
+
+            else:
+
+                conn.execute("""
+                    INSERT INTO medicine_reminders
+                    (medicine_name, dosage, period, reminder_time, patient_id)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (
+                    medicine_name,
+                    dosage,
+                    period,
+                    reminder_time,
+                    patient_id
+                ))
+
+        conn.commit()
+        flash("Medicine reminders saved successfully!")
+
+    except sqlite3.Error:
+
+        conn.rollback()
+        flash("Unable to save reminders. Please try again.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("medicine_reminder"))
+
+
+# --------------------------------------------------
+# Delete Individual Reminder - Owner Only
+# --------------------------------------------------
+
+@app.route("/delete-reminder/<int:reminder_id>", methods=["POST"])
+@patient_required
+def delete_reminder(reminder_id):
+
+    conn = get_db_connection()
+
+    cursor = conn.execute("""
+        DELETE FROM medicine_reminders
+        WHERE id = ? AND patient_id = ?
+    """, (
+        reminder_id,
+        session["patient_id"]
+    ))
+
+    conn.commit()
+
+    if cursor.rowcount > 0:
+        flash("Medicine reminder deleted successfully!")
+    else:
+        flash("Medicine reminder not found.")
+
+    conn.close()
+
+    return redirect(url_for("medicine_reminder"))
+
+
+# --------------------------------------------------
+# Save Scanned Medicine - Patient Only
+# --------------------------------------------------
+
+@app.route("/save-medicine", methods=["POST"])
+@patient_required
+def save_medicine():
+
+    data = request.get_json(silent=True) or {}
+
+    medicine_name = str(
+        data.get("medicine_name", "")
+    ).strip()
+
+    generic_name = str(
+        data.get("generic_name", "")
+    ).strip()
+
+    strength = str(
+        data.get("strength", "")
+    ).strip()
+
+    manufacturer = str(
+        data.get("manufacturer", "")
+    ).strip()
+
+    expiry_date = str(
+        data.get("expiry_date", "Not identified")
+    ).strip()
+
+    expiry_status = str(
+        data.get("expiry_status", "Not identified")
+    ).strip()
+
+    scanned_text = str(
+        data.get("scanned_text", "")
+    ).strip()
+
+    if (
+        not medicine_name
+        or medicine_name == "Not identified"
+        or not scanned_text
+    ):
+        return jsonify({
+            "success": False,
+            "message": "Medicine name and readable scan text are required."
+        }), 400
+
+    if len(scanned_text) > 10000:
+        return jsonify({
+            "success": False,
+            "message": "Scanned text is too long."
+        }), 400
+
+    if len(expiry_date) > 20:
+        return jsonify({
+            "success": False,
+            "message": "Invalid expiry date information."
+        }), 400
+
+    allowed_expiry_statuses = [
+        "Expired",
+        "Not expired",
+        "Not identified"
+    ]
+
+    if expiry_status not in allowed_expiry_statuses:
+        expiry_status = "Not identified"
+
+    patient_id = session["patient_id"]
+
+    conn = get_db_connection()
+
+    try:
+
+        previous_records = conn.execute("""
+            SELECT *
+            FROM medicine_history
+            WHERE patient_id = ?
+            AND LOWER(TRIM(medicine_name)) = LOWER(TRIM(?))
+            AND LOWER(TRIM(COALESCE(strength, ''))) = LOWER(TRIM(?))
+            ORDER BY id DESC
+            LIMIT 5
+        """, (
+            patient_id,
+            medicine_name,
+            strength
+        )).fetchall()
+
+        previous_scans = [
+            dict(record) for record in previous_records
+        ]
+
+        conn.execute("""
+            INSERT INTO medicine_history
+            (
+                medicine_name,
+                generic_name,
+                strength,
+                manufacturer,
+                scanned_text,
+                patient_id,
+                expiry_date,
+                expiry_status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            medicine_name,
+            generic_name,
+            strength,
+            manufacturer,
+            scanned_text,
+            patient_id,
+            expiry_date,
+            expiry_status
+        ))
+
+        conn.commit()
+
+    except sqlite3.Error:
+
+        conn.rollback()
+        app.logger.exception("Medicine history save failed")
+
+        return jsonify({
+            "success": False,
+            "message": "Unable to save medicine history."
+        }), 500
+
+    finally:
+        conn.close()
+
+    return jsonify({
+        "success": True,
+        "message": "Medicine saved successfully!",
+        "expiry_date": expiry_date,
+        "expiry_status": expiry_status,
+        "previous_scan_found": len(previous_scans) > 0,
+        "previous_scans": previous_scans
+    })
+
+
+# --------------------------------------------------
+# Medicine History - Patient Only
+# --------------------------------------------------
+
+@app.route("/medicine-history")
+@patient_required
+def medicine_history():
+
+    conn = get_db_connection()
+
+    records = conn.execute("""
+        SELECT *
+        FROM medicine_history
+        WHERE patient_id = ?
+        ORDER BY id DESC
+    """, (session["patient_id"],)).fetchall()
+
+    conn.close()
+
+    return render_template(
+        "medicine_history.html",
+        medicines=records
+    )
+
+
+# --------------------------------------------------
+# Delete Medicine History - Owner Only
+# --------------------------------------------------
+
+@app.route("/delete-medicine/<int:medicine_id>", methods=["POST"])
+@patient_required
+def delete_medicine(medicine_id):
+
+    conn = get_db_connection()
+
+    cursor = conn.execute("""
+        DELETE FROM medicine_history
+        WHERE id = ? AND patient_id = ?
+    """, (
+        medicine_id,
+        session["patient_id"]
+    ))
+
+    conn.commit()
+
+    if cursor.rowcount > 0:
+        flash("Medicine history deleted successfully!")
+    else:
+        flash("Medicine record not found.")
+
+    conn.close()
+
+    return redirect(url_for("medicine_history"))
+
+
+# --------------------------------------------------
 # Staff Login
+# --------------------------------------------------
+
 @app.route("/staff-login", methods=["GET", "POST"])
 def staff_login():
 
@@ -135,7 +1391,11 @@ def staff_login():
         if staff and check_password_hash(
             staff["password"], password
         ):
+
+            # Clear any old login identity before staff login.
+            session.clear()
             session["staff"] = username
+
             return redirect(url_for("staff_dashboard"))
 
         flash("Invalid username or password")
@@ -143,56 +1403,76 @@ def staff_login():
     return render_template("staff_login.html")
 
 
+# --------------------------------------------------
 # Staff Dashboard
-@app.route("/staff-dashboard")
-def staff_dashboard():
+# --------------------------------------------------
 
-    if "staff" not in session:
-        return redirect(url_for("staff_login"))
+@app.route("/staff-dashboard")
+@staff_required
+def staff_dashboard():
 
     conn = get_db_connection()
 
-    records = conn.execute(
-        "SELECT * FROM op_status"
-    ).fetchall()
+    records = conn.execute("""
+        SELECT *
+        FROM op_status
+        ORDER BY id ASC
+    """).fetchall()
 
-    bed_records = conn.execute(
-        "SELECT * FROM bed_availability"
-    ).fetchall()
+    bed_records = conn.execute("""
+        SELECT *
+        FROM bed_availability
+    """).fetchall()
+
+    doctor_records = conn.execute("""
+        SELECT *
+        FROM doctors
+        ORDER BY id ASC
+    """).fetchall()
 
     conn.close()
 
     return render_template(
         "staff_dashboard.html",
         op_status=records,
-        beds=bed_records
+        beds=bed_records,
+        doctors=doctor_records
     )
 
 
+# --------------------------------------------------
 # Staff Logout
+# --------------------------------------------------
+
 @app.route("/logout")
 def logout():
 
-    session.pop("staff", None)
+    session.clear()
 
     return redirect(url_for("staff_login"))
 
 
-# Update OP Details
+# --------------------------------------------------
+# Update OP Details - Staff Only
+# --------------------------------------------------
+
 @app.route("/update-op", methods=["POST"])
+@staff_required
 def update_op():
 
-    if "staff" not in session:
-        return redirect(url_for("staff_login"))
+    doctor_name = request.form.get(
+        "doctor_name", ""
+    ).strip()
 
-    doctor_name = request.form.get("doctor_name")
     status = request.form.get("status")
 
     try:
+
         waiting = int(request.form.get("waiting"))
         remaining = int(request.form.get("remaining"))
 
     except (ValueError, TypeError):
+
         flash("Please enter valid numbers.")
         return redirect(url_for("staff_dashboard"))
 
@@ -207,15 +1487,17 @@ def update_op():
         or waiting < 0
         or remaining < 0
     ):
+
         flash("Invalid OP details.")
         return redirect(url_for("staff_dashboard"))
 
     conn = get_db_connection()
 
-    doctor = conn.execute(
-        "SELECT id FROM op_status WHERE doctor_name = ?",
-        (doctor_name,)
-    ).fetchone()
+    doctor = conn.execute("""
+        SELECT id
+        FROM op_status
+        WHERE doctor_name = ?
+    """, (doctor_name,)).fetchone()
 
     if doctor:
 
@@ -241,34 +1523,34 @@ def update_op():
     return redirect(url_for("staff_dashboard"))
 
 
-# Update Bed Availability
-@app.route("/update-beds", methods=["POST"])
-def update_beds():
+# --------------------------------------------------
+# Update Bed Availability - Staff Only
+# --------------------------------------------------
 
-    if "staff" not in session:
-        return redirect(url_for("staff_login"))
+@app.route("/update-beds", methods=["POST"])
+@staff_required
+def update_beds():
 
     bed_type = request.form.get("bed_type")
 
     try:
+
         available_beds = int(
             request.form.get("available_beds")
         )
 
     except (ValueError, TypeError):
+
         flash("Please enter a valid bed count.")
         return redirect(url_for("staff_dashboard"))
 
     conn = get_db_connection()
 
-    bed = conn.execute(
-        """
+    bed = conn.execute("""
         SELECT total_beds
         FROM bed_availability
         WHERE bed_type = ?
-        """,
-        (bed_type,)
-    ).fetchone()
+    """, (bed_type,)).fetchone()
 
     if not bed:
 
@@ -279,20 +1561,15 @@ def update_beds():
         or available_beds > bed["total_beds"]
     ):
 
-        flash(
-            "Available beds must be between 0 and total beds."
-        )
+        flash("Available beds must be between 0 and total beds.")
 
     else:
 
-        conn.execute(
-            """
+        conn.execute("""
             UPDATE bed_availability
             SET available_beds = ?
             WHERE bed_type = ?
-            """,
-            (available_beds, bed_type)
-        )
+        """, (available_beds, bed_type))
 
         conn.commit()
         flash("Bed availability updated successfully!")
@@ -302,6 +1579,14 @@ def update_beds():
     return redirect(url_for("staff_dashboard"))
 
 
+# --------------------------------------------------
 # Run Application
+# --------------------------------------------------
+
 if __name__ == "__main__":
-    app.run(debug=False)
+
+    create_medicine_reminders_table()
+    initialize_patient_privacy()
+    initialize_doctor_management()
+
+app.run(host="0.0.0.0", port=5000, debug=False)
