@@ -319,6 +319,34 @@ async function startScanner() {
     }
 }
 
+// Extract the validation token from the website QR URL.
+function extractSmartCareToken(decodedText) {
+
+    try {
+
+        const scannedURL = new URL(decodedText);
+
+        // Accept only the official SmartCare website URL.
+        if (
+            scannedURL.origin !==
+            "https://smartcare-ix57.onrender.com"
+        ) {
+            return null;
+        }
+
+        return scannedURL.searchParams.get("smartcare_qr");
+
+    } catch (error) {
+
+        // Also support the old token-only QR code.
+        if (decodedText === "SMARTCARE-HOSPITAL-2026") {
+            return decodedText;
+        }
+
+        return null;
+    }
+}
+
 async function onScanSuccess(decodedText) {
 
     if (processingQR) {
@@ -336,6 +364,19 @@ async function onScanSuccess(decodedText) {
 
     try {
 
+        const token = extractSmartCareToken(decodedText);
+
+        if (!token) {
+
+            showResult(
+                translations[currentLanguage].invalid,
+                "error"
+            );
+
+            processingQR = false;
+            return;
+        }
+
         const response = await fetch(
             "{{ url_for('validate_hospital_qr') }}",
             {
@@ -344,7 +385,7 @@ async function onScanSuccess(decodedText) {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    qr_code: decodedText
+                    qr_code: token
                 })
             }
         );
