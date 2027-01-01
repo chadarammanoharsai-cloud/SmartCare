@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SmartCare - Medicine Scanner</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-
 <style>
 body{font-family:Arial,sans-serif;background:#f4f7fa;margin:0;text-align:center}
 header{background:#008b8b;color:white;padding:20px}
@@ -30,80 +28,53 @@ input{display:none}
 .option-heading{margin-top:25px;color:#333}
 </style>
 </head>
-
 <body>
 <header>
 <h1>🏥 SmartCare</h1>
 <h2>💊 Medicine Scanner</h2>
 </header>
-
 <a class="home" href="/">🏠 Home</a>
-
 <div class="container">
 <h2>Scan Your Medicine</h2>
 <p>Choose a medicine strip or tablet photo.</p>
-
 <h3 class="option-heading">📦 Medicine Strip</h3>
-
 <label class="option" for="stripCamera">📷 Open Camera</label>
 <input type="file" id="stripCamera" accept="image/*" capture="environment" onchange="showImage(this)">
-
 <label class="option gallery-option" for="stripGallery">🖼️ Upload from Gallery</label>
 <input type="file" id="stripGallery" accept="image/*" onchange="showImage(this)">
-
 <h3 class="option-heading">💊 Tablet</h3>
-
 <label class="option" for="tabletCamera">📷 Open Camera</label>
 <input type="file" id="tabletCamera" accept="image/*" capture="environment" onchange="showImage(this)">
-
 <label class="option gallery-option" for="tabletGallery">🖼️ Upload from Gallery</label>
 <input type="file" id="tabletGallery" accept="image/*" onchange="showImage(this)">
-
 <img id="preview" alt="Medicine preview">
 <p id="message"></p>
-
 <button id="scanButton" onclick="scanMedicine()" disabled>🔍 Identify Medicine</button>
-
 <div id="result" style="display:none">
 <h3>💊 Medicine Information</h3>
-
 <div class="detail"><strong>Medicine Name:</strong> <span id="name">Not identified</span></div>
 <div class="detail"><strong>Generic Name:</strong> <span id="generic">Not identified</span></div>
 <div class="detail"><strong>Strength:</strong> <span id="strength">Not identified</span></div>
 <div class="detail"><strong>Manufacturer:</strong> <span id="manufacturer">Not identified</span></div>
-
 <h3>📅 Medicine Expiry Information</h3>
 <div class="detail"><strong>Expiry Date:</strong> <span id="expiryDate">Not identified</span></div>
-<div class="detail warning" id="expiryStatus">
-Expiry status not checked.
-</div>
-
+<div class="detail warning" id="expiryStatus">Expiry status not checked.</div>
 <h3>🩺 Medicine Uses</h3>
 <div class="detail" id="uses">Uses not verified. Confirm the medicine with a pharmacist.</div>
-
 <h3>🌐 Free Medicine Database Lookup</h3>
-<p class="status">
-Only single-ingredient results with matching strength are displayed.
-Database matches are references and do not confirm the identity of the medicine pack.
-</p>
-
+<p class="status">Only single-ingredient results with matching strength are displayed. Database matches are references and do not confirm the identity of the medicine pack.</p>
 <div id="apiStatus" class="detail">Database lookup not started.</div>
 <div id="apiResults"></div>
-
 <h3>Complete Scanned Text</h3>
 <div class="detail" id="medicineText"></div>
-
-<p class="safety">
-<strong>Safety Note:</strong>
+<p class="safety"><strong>Safety Note:</strong>
 OCR may contain errors. Database matches may not cover every Indian medicine brand.
 Confirm medicine identity, composition, expiry date and dosage with a doctor or pharmacist.
 Never decide how much medicine to take using OCR or database results alone.
 </p>
 </div>
-
 <a class="home" href="/medicine-history">📋 View Saved Medicine History</a>
 </div>
-
 <script>
 let selectedFile = null;
 
@@ -123,163 +94,163 @@ const medicineDatabase = [
 ];
 
 function normalizeText(text){
-return text.toUpperCase()
-.replace(/[^A-Z0-9\s]/g," ")
-.replace(/\s+/g," ")
-.trim();
+return (text||"").toUpperCase().replace(/[^A-Z0-9\s/.-]/g," ").replace(/\s+/g," ").trim();
 }
 
 function showImage(input){
 if(input.files && input.files[0]){
 selectedFile=input.files[0];
-
 if(!selectedFile.type.startsWith("image/")){
 document.getElementById("message").innerText="Please select a valid image.";
-input.value="";
-selectedFile=null;
-document.getElementById("scanButton").disabled=true;
-return;
+input.value="";selectedFile=null;document.getElementById("scanButton").disabled=true;return;
 }
-
 document.getElementById("preview").src=URL.createObjectURL(selectedFile);
 document.getElementById("preview").style.display="block";
 document.getElementById("message").innerText="Photo selected: "+selectedFile.name;
 document.getElementById("scanButton").disabled=false;
 document.getElementById("result").style.display="none";
 }
+input.value="";
 }
 
 async function preprocessImage(file){
 return new Promise((resolve,reject)=>{
-const image=new Image();
-const imageURL=URL.createObjectURL(file);
-
+const image=new Image();const imageURL=URL.createObjectURL(file);
 image.onload=function(){
 try{
-const canvas=document.createElement("canvas");
-const scale=2;
-
-canvas.width=image.naturalWidth*scale;
-canvas.height=image.naturalHeight*scale;
-
+const canvas=document.createElement("canvas");const scale=2;
+canvas.width=image.naturalWidth*scale;canvas.height=image.naturalHeight*scale;
 const context=canvas.getContext("2d");
-
-if(!context){
-URL.revokeObjectURL(imageURL);
-reject(new Error("Could not prepare image for OCR."));
-return;
-}
-
-context.imageSmoothingEnabled=true;
-context.imageSmoothingQuality="high";
+if(!context){URL.revokeObjectURL(imageURL);reject(new Error("Could not prepare image for OCR."));return;}
+context.imageSmoothingEnabled=true;context.imageSmoothingQuality="high";
 context.filter="grayscale(1) contrast(1.35) brightness(1.05)";
 context.drawImage(image,0,0,canvas.width,canvas.height);
-
-URL.revokeObjectURL(imageURL);
-resolve(canvas);
-
-}catch(error){
-URL.revokeObjectURL(imageURL);
-reject(error);
-}
+URL.revokeObjectURL(imageURL);resolve(canvas);
+}catch(error){URL.revokeObjectURL(imageURL);reject(error);}
 };
-
-image.onerror=function(){
-URL.revokeObjectURL(imageURL);
-reject(new Error("Could not load the selected medicine image."));
-};
-
+image.onerror=function(){URL.revokeObjectURL(imageURL);reject(new Error("Could not load the selected medicine image."));};
 image.src=imageURL;
 });
 }
 
-async function runOCR(imageSource,stageName){
-return await Tesseract.recognize(
-imageSource,
-"eng",
-{
+/*
+ * Focused expiry crop for the supplied Dolo 650 strip.
+ * Crop starts around 65% from the left and 41% from the top.
+ * It includes the EXP label and date, with a little surrounding margin.
+ */
+async function createExpiryCrops(file){
+return new Promise((resolve,reject)=>{
+const image=new Image();const imageURL=URL.createObjectURL(file);
+image.onload=function(){
+try{
+const w=image.naturalWidth,h=image.naturalHeight;
+const x=Math.floor(w*0.65);
+const y=Math.floor(h*0.41);
+const cropW=Math.floor(w*0.34);
+const cropH=Math.floor(h*0.23);
+const base=document.createElement("canvas");
+const scale=5;
+base.width=cropW*scale;base.height=cropH*scale;
+const ctx=base.getContext("2d");
+if(!ctx) throw new Error("Could not create expiry crop.");
+ctx.imageSmoothingEnabled=true;
+ctx.imageSmoothingQuality="high";
+ctx.filter="grayscale(1) contrast(1.7) brightness(1.12)";
+ctx.drawImage(image,x,y,cropW,cropH,0,0,base.width,base.height);
+
+const crops=[{name:"Focused EXP box",canvas:base}];
+
+const gray=document.createElement("canvas");
+gray.width=base.width;gray.height=base.height;
+const gctx=gray.getContext("2d");
+gctx.drawImage(base,0,0);
+const pixels=gctx.getImageData(0,0,gray.width,gray.height);
+for(let i=0;i<pixels.data.length;i+=4){
+const value=(pixels.data[i]+pixels.data[i+1]+pixels.data[i+2])/3;
+const threshold=value>155?255:0;
+pixels.data[i]=threshold;pixels.data[i+1]=threshold;pixels.data[i+2]=threshold;
+}
+gctx.putImageData(pixels,0,0);
+crops.push({name:"Focused EXP box threshold scan",canvas:gray});
+
+URL.revokeObjectURL(imageURL);
+resolve(crops);
+}catch(error){URL.revokeObjectURL(imageURL);reject(error);}
+};
+image.onerror=function(){URL.revokeObjectURL(imageURL);reject(new Error("Could not load image for expiry crop."));};
+image.src=imageURL;
+});
+}
+
+async function runOCR(imageSource,stageName,pageMode="6"){
+return await Tesseract.recognize(imageSource,"eng",{
 logger:function(info){
 if(info.status==="recognizing text"){
-document.getElementById("message").innerText=
-stageName+" - Reading text: "+
-Math.round(info.progress*100)+"%";
+document.getElementById("message").innerText=stageName+" - Reading text: "+Math.round(info.progress*100)+"%";
 }
 },
-tessedit_pageseg_mode:"6",
+tessedit_pageseg_mode:pageMode,
 preserve_interword_spaces:"1"
-}
-);
+});
 }
 
 async function getBestOCRResult(file){
 const enhancedImage=await preprocessImage(file);
-
-const enhancedResult=await runOCR(
-enhancedImage,
-"Enhanced image scan"
-);
-
+const enhancedResult=await runOCR(enhancedImage,"Enhanced image scan","6");
 const enhancedText=(enhancedResult.data.text||"").trim();
 const enhancedConfidence=Number(enhancedResult.data.confidence)||0;
+let bestResult=enhancedResult;
 
 if(enhancedConfidence<60 || enhancedText.length<20){
-document.getElementById("message").innerText=
-"Trying original image for better recognition...";
-
-const originalResult=await runOCR(file,"Original image scan");
-
+document.getElementById("message").innerText="Trying original image for better recognition...";
+const originalResult=await runOCR(file,"Original image scan","6");
 const originalText=(originalResult.data.text||"").trim();
 const originalConfidence=Number(originalResult.data.confidence)||0;
-
-if(originalConfidence>enhancedConfidence && originalText.length>0){
-return originalResult;
-}
+if(originalConfidence>enhancedConfidence && originalText.length>0) bestResult=originalResult;
 }
 
-return enhancedResult;
+try{
+const sparseResult=await runOCR(enhancedImage,"Checking small printed text","11");
+const sparseText=(sparseResult.data.text||"").trim();
+if(sparseText) bestResult.data.text+="\n\nAdditional full image scan:\n"+sparseText;
+}catch(error){console.warn("Full image sparse OCR unavailable:",error);}
+
+try{
+const crops=await createExpiryCrops(file);
+for(const crop of crops){
+for(const mode of ["6","11","7"]){
+try{
+const cropResult=await runOCR(crop.canvas,crop.name+" OCR",mode);
+const cropText=(cropResult.data.text||"").trim();
+if(cropText) bestResult.data.text+="\n\n"+crop.name+" ("+mode+"):\n"+cropText;
+}catch(cropError){console.warn("Expiry crop OCR pass failed:",cropError);}
+}
+}
+}catch(error){console.warn("Expiry crop processing unavailable:",error);}
+
+return bestResult;
 }
 
 function findMedicine(upperText){
 for(const medicine of medicineDatabase){
-for(const alias of medicine.aliases){
-if(upperText.includes(alias)) return medicine;
-}
+for(const alias of medicine.aliases){if(upperText.includes(alias)) return medicine;}
 }
 return null;
 }
 
 function detectGeneric(upperText){
-const ibuprofenAliases=[
-"IBUPROFEN","IBUPROFIN","BUPROFEN",
-"TOUPROFIN","TOUPROFEN","IBUPROF","IBUPRO"
-];
-
+const ibuprofenAliases=["IBUPROFEN","IBUPROFIN","BUPROFEN","TOUPROFIN","TOUPROFEN","IBUPROF","IBUPRO"];
 const hasIbuprofen=ibuprofenAliases.some(alias=>upperText.includes(alias));
 const hasParacetamol=upperText.includes("PARACETAMOL");
-
-if(hasIbuprofen && hasParacetamol){
-return "Ibuprofen + Paracetamol";
-}
-
-if(hasIbuprofen){
-return "Ibuprofen";
-}
-
-const genericNames=[
-"Paracetamol","Sildenafil","Sumatriptan",
-"Cetirizine","Amoxicillin","Azithromycin","Metformin"
-];
-
-for(const name of genericNames){
-if(upperText.includes(name.toUpperCase())) return name;
-}
-
+if(hasIbuprofen && hasParacetamol) return "Ibuprofen + Paracetamol";
+if(hasIbuprofen) return "Ibuprofen";
+const genericNames=["Paracetamol","Sildenafil","Sumatriptan","Cetirizine","Amoxicillin","Azithromycin","Metformin"];
+for(const name of genericNames){if(upperText.includes(name.toUpperCase())) return name;}
 return "Not identified";
 }
 
 function detectManufacturer(upperText){
 const text=normalizeText(upperText);
-
 const manufacturers=[
 {keywords:["MICRO LABS","MICRO LABORATORIES","MICROLABS","MICROLABS LIMITED"],name:"MICRO LABS LIMITED"},
 {keywords:["FINOS HEALTHCARE","FINOS"],name:"FINOS HEALTHCARE PVT. LTD."},
@@ -292,154 +263,100 @@ const manufacturers=[
 {keywords:["LUPIN"],name:"LUPIN"},
 {keywords:["ALKEM"],name:"ALKEM"}
 ];
-
-for(const manufacturer of manufacturers){
-for(const keyword of manufacturer.keywords){
-if(text.includes(keyword)) return manufacturer.name;
-}
-}
-
+for(const manufacturer of manufacturers){for(const keyword of manufacturer.keywords){if(text.includes(keyword)) return manufacturer.name;}}
 return "Not identified";
 }
 
 function detectStrength(text){
 const upperText=(text||"").toUpperCase();
-
-const matches=[
-...upperText.matchAll(/\b(\d+(?:\.\d+)?)\s*(MCG|MG|ML)\b/g)
-];
-
+const matches=[...upperText.matchAll(/\b(\d+(?:\.\d+)?)\s*(MCG|MG|ML)\b/g)];
 const strengths=[];
-
 for(const match of matches){
-const amount=Number(match[1]);
-const unit=match[2].toLowerCase();
-
-if(!Number.isFinite(amount) || amount<=0) continue;
-
-const value=amount+" "+unit;
-
-if(!strengths.includes(value)){
-strengths.push(value);
+const amount=Number(match[1]);const unit=match[2].toLowerCase();
+if(!Number.isFinite(amount)||amount<=0) continue;
+const value=amount+" "+unit;if(!strengths.includes(value)) strengths.push(value);
 }
-}
-
-if(strengths.length>1){
-return strengths.slice(0,2).join(" + ");
-}
-
-if(strengths.length===1){
-return strengths[0];
-}
-
+if(strengths.length>1) return strengths.slice(0,2).join(" + ");
+if(strengths.length===1) return strengths[0];
 return "Not identified";
 }
 
-/* Expiry date detection */
+function parseExpiryCandidate(value){
+if(!value) return null;
+const cleaned=value.toUpperCase().replace(/[|,;:]/g," ").replace(/\s+/g," ").trim();
+const monthNames={JAN:1,JANUARY:1,FEB:2,FEBRUARY:2,MAR:3,MARCH:3,APR:4,APRIL:4,MAY:5,JUN:6,JUNE:6,JUL:7,JULY:7,AUG:8,AUGUST:8,SEP:9,SEPT:9,SEPTEMBER:9,OCT:10,OCTOBER:10,NOV:11,NOVEMBER:11,DEC:12,DECEMBER:12};
+let match=cleaned.match(/\b(0?[1-9]|1[0-2])\s*[\/.-]\s*(20\d{2}|\d{2})\b/);
+if(!match) match=cleaned.match(/\b(0?[1-9]|1[0-2])\s+(20\d{2}|\d{2})\b/);
+if(match){
+const month=Number(match[1]);let year=Number(match[2]);if(year<100) year+=2000;
+if(year>=2000 && year<=2099) return {month,year,display:String(month).padStart(2,"0")+"/"+year};
+}
+const namedMonth=cleaned.match(/\b(JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|JAN|FEB|MAR|APR|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s*[,.-]?\s*(20\d{2}|\d{2})\b/);
+if(namedMonth){
+let year=Number(namedMonth[2]);if(year<100) year+=2000;
+const month=monthNames[namedMonth[1]];
+if(month && year>=2000 && year<=2099) return {month,year,display:String(month).padStart(2,"0")+"/"+year};
+}
+return null;
+}
 
 function detectExpiryDate(text){
-const lines=(text||"").split(/\r?\n/);
-
-for(const line of lines){
-const upper=line.toUpperCase();
-
-const hasExpiryLabel=
-/\b(EXP|EXPIRY|EXPIRES|EXP\s*DATE|EXPIRY\s*DATE)\b/.test(upper);
-
-if(!hasExpiryLabel) continue;
-
-const dateMatch=upper.match(
-/\b(0?[1-9]|1[0-2])\s*[\/.-]\s*(20\d{2}|\d{2})\b/
-);
-
-if(dateMatch){
-let month=Number(dateMatch[1]);
-let year=Number(dateMatch[2]);
-
-if(year<100) year+=2000;
-
-return {
-month:month,
-year:year,
-display:String(month).padStart(2,"0")+"/"+year
-};
+const lines=(text||"").replace(/\r/g,"\n").split("\n").map(line=>line.trim()).filter(Boolean);
+const labelPattern=/\b(EXPIRY|EXP|EXPIRES|USE\s*BEFORE|BEST\s*BEFORE)\b/i;
+for(let i=0;i<lines.length;i++){
+const labelMatch=labelPattern.exec(lines[i]);
+if(!labelMatch) continue;
+const afterLabel=lines[i].substring(labelMatch.index+labelMatch[0].length);
+const nearby=[afterLabel,lines[i+1]||"",lines[i+2]||""].join(" ");
+const candidate=parseExpiryCandidate(nearby);
+if(candidate) return candidate;
 }
+const allText=lines.join(" ");
+const labelRegex=/\b(EXPIRY|EXP|EXPIRES|USE\s*BEFORE|BEST\s*BEFORE)\b/gi;
+let label;
+while((label=labelRegex.exec(allText))!==null){
+const nearby=allText.substring(label.index+label[0].length,label.index+label[0].length+90);
+const candidate=parseExpiryCandidate(nearby);
+if(candidate) return candidate;
 }
-
 return null;
 }
 
 function checkExpiry(expiry){
 const dateElement=document.getElementById("expiryDate");
 const statusElement=document.getElementById("expiryStatus");
-
 if(!expiry){
 dateElement.innerText="Not identified";
 statusElement.className="detail warning";
-statusElement.innerText=
-"Expiry date not identified. Please check the printed date on the medicine pack manually.";
+statusElement.innerText="Expiry date not identified. Please check the printed EXP date manually. Do not assume the medicine is safe to use.";
 return "Not identified";
 }
-
 dateElement.innerText=expiry.display;
-
 const now=new Date();
 const currentMonth=now.getFullYear()*12+now.getMonth();
 const expiryMonth=expiry.year*12+(expiry.month-1);
-
 if(expiryMonth<currentMonth){
 statusElement.className="detail error";
-statusElement.innerText="⚠️ MEDICINE EXPIRED. Do not use this medicine.";
+statusElement.innerText="⚠️ The detected expiry month has passed. Do not use this medicine.";
 return "Expired";
 }
-
 statusElement.className="detail success";
-statusElement.innerText=
-"Expiry date has not passed according to the detected month. Verify the printed date on the pack.";
+statusElement.innerText="Detected expiry month has not passed. Verify the printed date on the original pack.";
 return "Not expired";
 }
 
 async function lookupRxNorm(searchTerm){
 let response;
-
 try{
-response=await fetch("/api/medicine-lookup",{
-method:"POST",
-headers:{
-"Content-Type":"application/json",
-"Accept":"application/json"
-},
-body:JSON.stringify({search_term:searchTerm})
-});
-}catch(error){
-throw new Error("Cannot contact SmartCare server. Check Flask and internet connection.");
-}
-
-const responseText=await response.text();
-let data;
-
-try{
-data=JSON.parse(responseText);
-}catch(error){
-if(response.status===401 || response.status===302){
-throw new Error("Patient login expired. Please login again.");
-}
-
+response=await fetch("/api/medicine-lookup",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({search_term:searchTerm})});
+}catch(error){throw new Error("Cannot contact SmartCare server. Check internet connection.");}
+const responseText=await response.text();let data;
+try{data=JSON.parse(responseText);}catch(error){
+if(response.status===401||response.status===302) throw new Error("Patient login expired. Please login again.");
 throw new Error("Server returned a non-JSON response. HTTP status: "+response.status);
 }
-
-if(!response.ok){
-throw new Error(
-"HTTP "+response.status+" - "+
-(data.message||"Medicine lookup failed.")+
-(data.error_code?" ("+data.error_code+")":"")
-);
-}
-
-if(!data.success){
-throw new Error(data.message||"Medicine database lookup failed.");
-}
-
+if(!response.ok) throw new Error("HTTP "+response.status+" - "+(data.message||"Medicine lookup failed."));
+if(!data.success) throw new Error(data.message||"Medicine database lookup failed.");
 return data;
 }
 
@@ -449,237 +366,117 @@ if(Array.isArray(data.matches)) return data.matches;
 if(Array.isArray(data.concepts)) return data.concepts;
 return [];
 }
-
-function normalizeIngredient(value){
-let text=(value||"").toLowerCase();
-
-text=text.replace(/acetaminophen/g,"paracetamol");
-text=text.replace(/[^a-z0-9]/g,"");
-
-return text;
-}
-
+function normalizeIngredient(value){return (value||"").toLowerCase().replace(/acetaminophen/g,"paracetamol").replace(/[^a-z0-9]/g,"");}
 function parseStrength(value){
 const match=(value||"").match(/(\d+(?:\.\d+)?)\s*(mg|mcg|ml)\b/i);
-
-if(!match) return null;
-
-return {
-amount:Number(match[1]),
-unit:match[2].toLowerCase()
-};
+if(!match) return null;return {amount:Number(match[1]),unit:match[2].toLowerCase()};
 }
-
 function hasCombinationIngredients(name){
 const text=(name||"").toLowerCase();
-
-if(/[+/]/.test(text)) return true;
-if(/\band\b/.test(text)) return true;
-
-const extraIngredients=[
-"aspirin","caffeine","chlorpheniramine",
-"phenylephrine","diphenhydramine","dextromethorphan",
-"doxylamine","guaifenesin","ibuprofen","sildenafil",
-"codeine","tramadol","pseudoephedrine"
-];
-
+if(/[+/]/.test(text)||/\band\b/.test(text)) return true;
+const extraIngredients=["aspirin","caffeine","chlorpheniramine","phenylephrine","diphenhydramine","dextromethorphan","doxylamine","guaifenesin","ibuprofen","sildenafil","codeine","tramadol","pseudoephedrine"];
 return extraIngredients.some(item=>text.includes(item));
 }
-
 function isSingleIngredientStrengthMatch(match,generic,strength){
 const candidateName=match.name||"";
 const expectedIngredient=normalizeIngredient(generic);
 const candidate=normalizeIngredient(candidateName);
-
-if(!candidateName || !expectedIngredient) return false;
+if(!candidateName||!expectedIngredient) return false;
 if(hasCombinationIngredients(candidateName)) return false;
 if(!candidate.includes(expectedIngredient)) return false;
-
-const expected=parseStrength(strength);
-const actual=parseStrength(candidateName);
-
-if(!expected || !actual) return false;
-
-if(expected.amount!==actual.amount || expected.unit!==actual.unit){
-return false;
-}
-
-return true;
+const expected=parseStrength(strength);const actual=parseStrength(candidateName);
+if(!expected||!actual) return false;
+return expected.amount===actual.amount && expected.unit===actual.unit;
 }
 
 async function searchMedicineDatabase(generic,medicineName,strength){
 const status=document.getElementById("apiStatus");
 const resultsBox=document.getElementById("apiResults");
-
-resultsBox.innerHTML="";
-status.className="detail";
-status.innerText="Searching free RxNorm database...";
-
+resultsBox.innerHTML="";status.className="detail";status.innerText="Searching free RxNorm database...";
 if(generic==="Not identified"){
-status.className="detail warning";
-status.innerText="No reliable generic name was extracted. No database verification possible.";
-return;
+status.className="detail warning";status.innerText="No reliable generic name was extracted. No database verification possible.";return;
 }
-
 if(generic.includes("+")){
-status.className="detail warning";
-status.innerText="Combination medicine detected. Individual ingredient matches are not proof of the complete combination. No verified combination match is available.";
-return;
+status.className="detail warning";status.innerText="Combination medicine detected. Individual ingredient matches are not proof of the complete combination. No verified combination match is available.";return;
 }
-
 if(strength==="Not identified"){
-status.className="detail warning";
-status.innerText="Strength could not be read reliably from the image. Exact database verification is not possible.";
-return;
+status.className="detail warning";status.innerText="Strength could not be read reliably. Exact database verification is not possible.";return;
 }
-
 try{
 const data=await lookupRxNorm(generic);
-const matches=getApiMatches(data);
-
-const verified=matches.filter(match=>
-isSingleIngredientStrengthMatch(match,generic,strength)
-);
-
+const verified=getApiMatches(data).filter(match=>isSingleIngredientStrengthMatch(match,generic,strength));
 if(verified.length===0){
-status.className="detail warning";
-status.innerText="No verified match found. No single-ingredient RxNorm result with the same generic name and strength was found. The Indian brand may not be listed in RxNorm.";
-return;
+status.className="detail warning";status.innerText="No verified match found. No single-ingredient RxNorm result with the same generic name and strength was found. The Indian brand may not be listed in RxNorm.";return;
 }
-
 status.className="detail success";
-
-status.innerText=
-verified.length+
-" reference match(es) have the same single ingredient and strength. This does not confirm the physical medicine pack or its brand.";
-
-const heading=document.createElement("h4");
-heading.innerText="Filtered RxNorm reference matches";
-resultsBox.appendChild(heading);
-
+status.innerText=verified.length+" reference match(es) have the same single ingredient and strength. This does not confirm the physical medicine pack or its brand.";
+const heading=document.createElement("h4");heading.innerText="Filtered RxNorm reference matches";resultsBox.appendChild(heading);
 verified.slice(0,10).forEach(match=>{
-const card=document.createElement("div");
-card.className="api-result";
-
-const name=document.createElement("strong");
-name.innerText=match.name||"Name not provided";
-card.appendChild(name);
-
+const card=document.createElement("div");card.className="api-result";
+const name=document.createElement("strong");name.innerText=match.name||"Name not provided";card.appendChild(name);
 const details=document.createElement("p");
-
-details.innerText=
-"RxCUI: "+(match.rxcui||"Not available")+
-"\nType: "+(match.type||"Not available")+
-"\nMatch type: "+(match.match_type||"Not available");
-
-card.appendChild(details);
-resultsBox.appendChild(card);
+details.innerText="RxCUI: "+(match.rxcui||"Not available")+"\nType: "+(match.type||"Not available")+"\nMatch type: "+(match.match_type||"Not available");
+card.appendChild(details);resultsBox.appendChild(card);
 });
-
 }catch(error){
-console.error("RxNorm lookup error:",error);
-
-status.className="detail error";
-status.innerText="Database lookup error: "+error.message;
+console.error("RxNorm lookup error:",error);status.className="detail error";status.innerText="Database lookup error: "+error.message;
 }
+}
+
+async function saveMedicineRecord(payload){
+const response=await fetch("/save-medicine",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});
+const responseText=await response.text();let data;
+try{data=JSON.parse(responseText);}catch(error){
+throw new Error("Save route returned a non-JSON response (HTTP "+response.status+"). Please check patient login and the Flask save route.");
+}
+if(!response.ok) throw new Error(data.message||"Medicine save failed. HTTP "+response.status);
+if(data.success===false) throw new Error(data.message||"Medicine save failed.");
+return data;
 }
 
 async function scanMedicine(){
 if(!selectedFile) return;
-
 const button=document.getElementById("scanButton");
 const message=document.getElementById("message");
-
-button.disabled=true;
-message.innerText="Preparing medicine image for OCR...";
-
+button.disabled=true;message.innerText="Preparing medicine image for OCR...";
 document.getElementById("result").style.display="block";
 document.getElementById("apiStatus").innerText="Waiting for OCR...";
 document.getElementById("apiResults").innerHTML="";
-
 try{
 const ocrResult=await getBestOCRResult(selectedFile);
-
 const text=(ocrResult.data.text||"").trim();
 const upperText=normalizeText(text);
-
-document.getElementById("medicineText").innerText=
-text||"No readable text found.";
-
+document.getElementById("medicineText").innerText=text||"No readable text found.";
 const matchedMedicine=findMedicine(upperText);
-
 let medicineName="Not identified";
 let generic=detectGeneric(upperText);
 let uses="Uses not verified. Confirm the medicine with a pharmacist.";
-
-if(matchedMedicine){
-medicineName=matchedMedicine.brand;
-generic=matchedMedicine.generic;
-uses=matchedMedicine.uses;
-}else if(generic!=="Not identified"){
-medicineName="Brand not identified ("+generic+")";
-}
-
+if(matchedMedicine){medicineName=matchedMedicine.brand;generic=matchedMedicine.generic;uses=matchedMedicine.uses;}
+else if(generic!=="Not identified"){medicineName="Brand not identified ("+generic+")";}
 const strength=detectStrength(text);
 const manufacturer=detectManufacturer(upperText);
-
 const expiry=detectExpiryDate(text);
 const expiryStatus=checkExpiry(expiry);
-
 document.getElementById("name").innerText=medicineName;
 document.getElementById("generic").innerText=generic;
 document.getElementById("strength").innerText=strength;
 document.getElementById("manufacturer").innerText=manufacturer;
 document.getElementById("uses").innerText=uses;
-
-message.innerText=
-"OCR completed. Confidence: "+
-Math.round(Number(ocrResult.data.confidence)||0)+"%";
-
+message.innerText="OCR completed. Confidence: "+Math.round(Number(ocrResult.data.confidence)||0)+"%";
 await searchMedicineDatabase(generic,medicineName,strength);
-
-if(text && medicineName!=="Not identified"){
+if(text&&medicineName!=="Not identified"){
 message.innerText="Saving medicine history...";
-
 try{
-const response=await fetch("/save-medicine",{
-method:"POST",
-headers:{"Content-Type":"application/json"},
-body:JSON.stringify({
-medicine_name:medicineName,
-generic_name:generic,
-strength:strength,
-manufacturer:manufacturer,
-expiry_date:expiry ? expiry.display : "Not identified",
-expiry_status:expiryStatus,
-scanned_text:text
-})
+const data=await saveMedicineRecord({
+medicine_name:medicineName,generic_name:generic,strength:strength,
+manufacturer:manufacturer,expiry_date:expiry?expiry.display:"Not identified",
+expiry_status:expiryStatus,scanned_text:text
 });
-
-const data=await response.json();
-
-if(!response.ok){
-throw new Error(data.message||"Medicine save failed.");
-}
-
 message.innerText=data.message||"Medicine saved successfully!";
-
-}catch(saveError){
-message.innerText=
-"OCR completed, but saving failed: "+saveError.message;
-}
-
-}else{
-message.innerText="Medicine name not detected. Try a clearer photo.";
-}
-
-}catch(error){
-console.error(error);
-message.innerText="Scan failed: "+error.message;
-
-}finally{
-button.disabled=false;
-}
+}catch(saveError){message.innerText="OCR completed, but saving failed: "+saveError.message;}
+}else{message.innerText="Medicine name not detected. Try a clearer photo.";}
+}catch(error){console.error(error);message.innerText="Scan failed: "+error.message;}
+finally{button.disabled=false;}
 }
 </script>
 </body>

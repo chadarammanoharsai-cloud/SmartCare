@@ -7,8 +7,10 @@ import json
 import urllib.request
 import urllib.parse
 import urllib.error
+import atexit
 
 from datetime import datetime, date, timedelta
+from zoneinfo import ZoneInfo
 from functools import wraps
 
 from flask import (
@@ -20,6 +22,8 @@ from werkzeug.security import (
     check_password_hash,
     generate_password_hash
 )
+
+from apscheduler.schedulers.background import BackgroundScheduler
 
 from database import create_database
 
@@ -37,6 +41,7 @@ SMARTCARE_QR_TOKEN = os.environ.get(
 )
 
 RXNORM_API = "https://rxnav.nlm.nih.gov/REST"
+INDIA_TZ = ZoneInfo("Asia/Kolkata")
 
 
 # --------------------------------------------------
@@ -44,11 +49,13 @@ RXNORM_API = "https://rxnav.nlm.nih.gov/REST"
 # --------------------------------------------------
 
 def get_db_connection():
-
     conn = sqlite3.connect("smartcare.db")
     conn.row_factory = sqlite3.Row
-
     return conn
+
+
+def india_now():
+    return datetime.now(INDIA_TZ)
 
 
 # --------------------------------------------------
@@ -56,7 +63,6 @@ def get_db_connection():
 # --------------------------------------------------
 
 def create_medicine_reminders_table():
-
     conn = get_db_connection()
 
     conn.execute("""
@@ -79,7 +85,6 @@ def create_medicine_reminders_table():
 # --------------------------------------------------
 
 def initialize_patient_privacy():
-
     conn = get_db_connection()
 
     conn.execute("""
@@ -93,7 +98,6 @@ def initialize_patient_privacy():
     """)
 
     for table in ["medicine_reminders", "medicine_history"]:
-
         table_exists = conn.execute("""
             SELECT name
             FROM sqlite_master
@@ -101,7 +105,6 @@ def initialize_patient_privacy():
         """, (table,)).fetchone()
 
         if table_exists:
-
             columns = [
                 row["name"]
                 for row in conn.execute(
@@ -115,7 +118,6 @@ def initialize_patient_privacy():
                 )
 
             if table == "medicine_history":
-
                 if "expiry_date" not in columns:
                     conn.execute("""
                         ALTER TABLE medicine_history
@@ -133,11 +135,10 @@ def initialize_patient_privacy():
 
 
 # --------------------------------------------------
-# Dynamic Doctor Management Database
+# Doctor Management Database
 # --------------------------------------------------
 
 def initialize_doctor_management():
-
     conn = get_db_connection()
 
     conn.execute("""
@@ -187,7 +188,6 @@ def initialize_doctor_management():
     ]
 
     for doctor in default_doctors:
-
         conn.execute("""
             INSERT OR IGNORE INTO doctors
             (name, specialization, days, time, status)
@@ -215,7 +215,6 @@ def initialize_doctor_management():
 # --------------------------------------------------
 
 def initialize_appointments():
-
     conn = get_db_connection()
 
     conn.execute("""
@@ -247,26 +246,54 @@ def initialize_appointments():
 
 
 # --------------------------------------------------
+# Online / Offline OP Allocation Database
+# --------------------------------------------------
+
+def initialize_op_slot_allocations():
+    conn = get_db_connection()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS op_slot_allocations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_id INTEGER NOT NULL,
+            doctor_name TEXT NOT NULL,
+            allocation_date TEXT NOT NULL,
+            total_slots INTEGER NOT NULL,
+            offline_slots INTEGER NOT NULL,
+            online_slots INTEGER NOT NULL,
+            release_time TEXT NOT NULL DEFAULT '08:00',
+            released INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE (doctor_id, allocation_date),
+            CHECK (total_slots >= 0),
+            CHECK (offline_slots >= 0),
+            CHECK (online_slots >= 0),
+            CHECK (total_slots = offline_slots + online_slots)
+        )
+    """)
+
+    conn.commit()
+    conn.close()
+
+
+# --------------------------------------------------
 # Login Protection
 # --------------------------------------------------
 
 def patient_required(function):
-
     @wraps(function)
     def wrapper(*args, **kwargs):
-
         if "patient_id" not in session:
-
             if request.path.startswith("/api/"):
-
                 return jsonify({
                     "success": False,
                     "message": "Patient login expired. Please login again.",
-                    "results": []
+                    "results": [],
+                    "slots": []
                 }), 401
 
             flash("Please login to access this feature.")
-
             return redirect(url_for("patient_login"))
 
         return function(*args, **kwargs)
@@ -275,14 +302,10 @@ def patient_required(function):
 
 
 def staff_required(function):
-
     @wraps(function)
     def wrapper(*args, **kwargs):
-
         if "staff" not in session:
-
             flash("Staff login is required.")
-
             return redirect(url_for("staff_login"))
 
         return function(*args, **kwargs)
@@ -295,9 +318,7 @@ def staff_required(function):
 # --------------------------------------------------
 
 def rxnorm_get_json(endpoint, params):
-
     query = urllib.parse.urlencode(params)
-
     api_url = RXNORM_API + "/" + endpoint + "?" + query
 
     api_request = urllib.request.Request(
@@ -309,30 +330,23 @@ def rxnorm_get_json(endpoint, params):
     )
 
     with urllib.request.urlopen(api_request, timeout=15) as response:
-
-        response_text = response.read().decode("utf-8")
-
-        return json.loads(response_text)
+        return json.loads(response.read().decode("utf-8"))
 
 
 def rxnorm_exact_search(search_term):
-
     api_data = rxnorm_get_json(
         "drugs.json",
         {"name": search_term}
     )
 
-    drug_group = api_data.get("drugGroup", {})
-    concept_groups = drug_group.get("conceptGroup") or []
+    concept_groups = (
+        api_data.get("drugGroup", {}).get("conceptGroup") or []
+    )
 
     results = []
 
     for group in concept_groups:
-
-        concepts = group.get("conceptProperties") or []
-
-        for concept in concepts:
-
+        for concept in group.get("conceptProperties") or []:
             results.append({
                 "rxcui": concept.get("rxcui", ""),
                 "name": concept.get("name", ""),
@@ -348,7 +362,6 @@ def rxnorm_exact_search(search_term):
 
 
 def rxnorm_approximate_search(search_term):
-
     api_data = rxnorm_get_json(
         "approximateTerm.json",
         {
@@ -358,27 +371,22 @@ def rxnorm_approximate_search(search_term):
         }
     )
 
-    approximate_group = api_data.get("approximateGroup", {})
-    candidates = approximate_group.get("candidate") or []
+    candidates = (
+        api_data.get("approximateGroup", {}).get("candidate") or []
+    )
 
     if isinstance(candidates, dict):
         candidates = [candidates]
 
-    results = []
-
-    for candidate in candidates:
-
-        results.append({
-            "rxcui": candidate.get("rxcui", ""),
-            "name": candidate.get("name", ""),
-            "synonym": "",
-            "type": candidate.get("tty", ""),
-            "score": candidate.get("score", ""),
-            "rank": candidate.get("rank", ""),
-            "match_type": "Approximate"
-        })
-
-    return results
+    return [{
+        "rxcui": item.get("rxcui", ""),
+        "name": item.get("name", ""),
+        "synonym": "",
+        "type": item.get("tty", ""),
+        "score": item.get("score", ""),
+        "rank": item.get("rank", ""),
+        "match_type": "Approximate"
+    } for item in candidates]
 
 
 # --------------------------------------------------
@@ -386,7 +394,6 @@ def rxnorm_approximate_search(search_term):
 # --------------------------------------------------
 
 def get_doctor_working_days(days_text):
-
     weekdays = {
         "monday": 0,
         "tuesday": 1,
@@ -410,7 +417,6 @@ def get_doctor_working_days(days_text):
     )
 
     if range_match:
-
         start = weekdays[range_match.group(1)]
         end = weekdays[range_match.group(2)]
 
@@ -419,18 +425,14 @@ def get_doctor_working_days(days_text):
 
         return set(range(start, 7)) | set(range(0, end + 1))
 
-    selected_days = set()
-
-    for day, number in weekdays.items():
-
-        if day in text:
-            selected_days.add(number)
-
-    return selected_days
+    return {
+        number
+        for day, number in weekdays.items()
+        if day in text
+    }
 
 
 def get_doctor_time_slots(time_text):
-
     match = re.search(
         r"(\d{1,2}:\d{2}\s*[APap][Mm])\s*-\s*"
         r"(\d{1,2}:\d{2}\s*[APap][Mm])",
@@ -441,17 +443,13 @@ def get_doctor_time_slots(time_text):
         return []
 
     try:
-
         start_time = datetime.strptime(
-            match.group(1).upper(),
-            "%I:%M %p"
+            match.group(1).upper(), "%I:%M %p"
         )
 
         end_time = datetime.strptime(
-            match.group(2).upper(),
-            "%I:%M %p"
+            match.group(2).upper(), "%I:%M %p"
         )
-
     except ValueError:
         return []
 
@@ -459,20 +457,215 @@ def get_doctor_time_slots(time_text):
         return []
 
     slots = []
-
     current = start_time
 
     while current + timedelta(minutes=30) <= end_time:
-
         slots.append(current.strftime("%I:%M %p"))
-
         current += timedelta(minutes=30)
 
     return slots
 
 
-def get_available_appointment_slots(doctor, selected_date, conn):
+def get_default_release_time(doctor):
+    """Return one hour before the doctor's OP start time."""
+    match = re.search(
+        r"(\d{1,2}:\d{2}\s*[APap][Mm])\s*-",
+        doctor["time"]
+    )
 
+    if not match:
+        return "08:00"
+
+    try:
+        start = datetime.strptime(
+            match.group(1).upper(), "%I:%M %p"
+        )
+        release = start - timedelta(hours=1)
+        return release.strftime("%H:%M")
+    except ValueError:
+        return "08:00"
+
+
+def refresh_op_slot_release(allocation, conn):
+    """
+    Release unused online quota when the configured release time
+    has arrived in India time. Existing bookings are not changed.
+    """
+    if not allocation or allocation["released"]:
+        return allocation
+
+    today = india_now().date()
+    allocation_date = date.fromisoformat(
+        allocation["allocation_date"]
+    )
+
+    if allocation_date > today:
+        return allocation
+
+    if allocation_date < today:
+        should_release = True
+    else:
+        try:
+            release_clock = datetime.strptime(
+                allocation["release_time"], "%H:%M"
+            ).time()
+
+            should_release = india_now().time().replace(
+                tzinfo=None
+            ) >= release_clock
+        except ValueError:
+            should_release = False
+
+    if should_release:
+        conn.execute("""
+            UPDATE op_slot_allocations
+            SET released = 1,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+              AND released = 0
+        """, (allocation["id"],))
+
+        conn.commit()
+
+        return conn.execute("""
+            SELECT *
+            FROM op_slot_allocations
+            WHERE id = ?
+        """, (allocation["id"],)).fetchone()
+
+    return allocation
+
+
+# --------------------------------------------------
+# Automatic OP Slot Release Scheduler
+# --------------------------------------------------
+
+def release_due_op_slots():
+    """
+    Check allocations every 30 seconds.
+    Release unused online quota after the configured time.
+    Existing booked appointments remain unchanged.
+    """
+
+    conn = None
+
+    try:
+        conn = get_db_connection()
+
+        today = india_now().date().isoformat()
+
+        allocations = conn.execute("""
+            SELECT *
+            FROM op_slot_allocations
+            WHERE allocation_date <= ?
+              AND released = 0
+        """, (today,)).fetchall()
+
+        released_count = 0
+
+        for allocation in allocations:
+            updated_allocation = refresh_op_slot_release(
+                allocation,
+                conn
+            )
+
+            if (
+                updated_allocation
+                and updated_allocation["released"]
+            ):
+                released_count += 1
+
+                app.logger.info(
+                    "OP slots released: Doctor=%s, Date=%s",
+                    allocation["doctor_name"],
+                    allocation["allocation_date"]
+                )
+
+        if released_count:
+            app.logger.info(
+                "Automatic OP release completed. "
+                "%s allocation(s) released.",
+                released_count
+            )
+
+    except Exception:
+        app.logger.exception(
+            "Automatic OP slot release scheduler failed"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+# --------------------------------------------------
+# Start Background Scheduler
+# --------------------------------------------------
+
+op_scheduler = BackgroundScheduler(
+    timezone=INDIA_TZ
+)
+
+
+def start_op_scheduler():
+
+    if op_scheduler.running:
+        return
+
+    op_scheduler.add_job(
+        func=release_due_op_slots,
+        trigger="interval",
+        seconds=30,
+        id="smartcare_op_slot_release",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True
+    )
+
+    op_scheduler.start()
+
+    app.logger.info(
+        "SmartCare OP automatic release scheduler started."
+    )
+
+
+# --------------------------------------------------
+# Get OP Allocation
+# --------------------------------------------------
+
+def get_op_allocation(doctor_id, selected_date, conn):
+    allocation = conn.execute("""
+        SELECT *
+        FROM op_slot_allocations
+        WHERE doctor_id = ?
+          AND allocation_date = ?
+    """, (
+        doctor_id,
+        selected_date.isoformat()
+    )).fetchone()
+
+    if allocation:
+        allocation = refresh_op_slot_release(allocation, conn)
+
+    return allocation
+
+
+def get_online_booked_count(doctor_id, selected_date, conn):
+    row = conn.execute("""
+        SELECT COUNT(*) AS total
+        FROM appointments
+        WHERE doctor_id = ?
+          AND appointment_date = ?
+          AND status = 'Booked'
+    """, (
+        doctor_id,
+        selected_date.isoformat()
+    )).fetchone()
+
+    return row["total"] if row else 0
+
+
+def get_available_appointment_slots(doctor, selected_date, conn):
     working_days = get_doctor_working_days(doctor["days"])
 
     if selected_date.weekday() not in working_days:
@@ -484,36 +677,58 @@ def get_available_appointment_slots(doctor, selected_date, conn):
         SELECT appointment_time
         FROM appointments
         WHERE doctor_id = ?
-        AND appointment_date = ?
-        AND status = 'Booked'
+          AND appointment_date = ?
+          AND status = 'Booked'
     """, (
         doctor["id"],
         selected_date.isoformat()
     )).fetchall()
 
     booked_times = {
-        row["appointment_time"]
-        for row in booked
+        row["appointment_time"] for row in booked
     }
+
+    allocation = get_op_allocation(
+        doctor["id"], selected_date, conn
+    )
+
+    if allocation:
+        if allocation["released"]:
+            return []
+
+        online_slots = all_slots[:allocation["online_slots"]]
+    else:
+        online_slots = all_slots
 
     available_slots = []
 
-    for slot in all_slots:
-
+    for slot in online_slots:
         if slot in booked_times:
             continue
 
-        if selected_date == date.today():
-
+        if selected_date == india_now().date():
             slot_datetime = datetime.strptime(
                 selected_date.isoformat() + " " + slot,
                 "%Y-%m-%d %I:%M %p"
             )
 
-            if slot_datetime <= datetime.now():
+            current_time = india_now().replace(tzinfo=None)
+
+            if slot_datetime <= current_time:
                 continue
 
         available_slots.append(slot)
+
+    if allocation:
+        online_booked = get_online_booked_count(
+            doctor["id"], selected_date, conn
+        )
+
+        remaining_quota = max(
+            0, allocation["online_slots"] - online_booked
+        )
+
+        available_slots = available_slots[:remaining_quota]
 
     return available_slots
 
@@ -524,7 +739,6 @@ def get_available_appointment_slots(doctor, selected_date, conn):
 
 @app.route("/")
 def home():
-
     return render_template("index.html")
 
 
@@ -534,51 +748,31 @@ def home():
 
 @app.route("/patient-register", methods=["GET", "POST"])
 def patient_register():
-
     if request.method == "POST":
-
-        full_name = request.form.get(
-            "full_name", ""
-        ).strip()
-
-        username = request.form.get(
-            "username", ""
-        ).strip().lower()
-
+        full_name = request.form.get("full_name", "").strip()
+        username = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
-
-        confirm_password = request.form.get(
-            "confirm_password", ""
-        )
+        confirm_password = request.form.get("confirm_password", "")
 
         if not full_name or not username or not password:
-
             flash("Please fill in all required fields.")
-
             return redirect(url_for("patient_register"))
 
         if len(full_name) > 100 or len(username) > 50:
-
             flash("Name or username is too long.")
-
             return redirect(url_for("patient_register"))
 
         if len(password) < 8:
-
             flash("Password must contain at least 8 characters.")
-
             return redirect(url_for("patient_register"))
 
         if password != confirm_password:
-
             flash("Passwords do not match.")
-
             return redirect(url_for("patient_register"))
 
         conn = get_db_connection()
 
         try:
-
             conn.execute("""
                 INSERT INTO patients
                 (full_name, username, password)
@@ -590,13 +784,10 @@ def patient_register():
             ))
 
             conn.commit()
-
             flash("Registration successful! Please login.")
-
             return redirect(url_for("patient_login"))
 
         except sqlite3.IntegrityError:
-
             flash("This username is already registered.")
 
         finally:
@@ -611,13 +802,8 @@ def patient_register():
 
 @app.route("/patient-login", methods=["GET", "POST"])
 def patient_login():
-
     if request.method == "POST":
-
-        username = request.form.get(
-            "username", ""
-        ).strip().lower()
-
+        username = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
 
         conn = get_db_connection()
@@ -633,12 +819,10 @@ def patient_login():
         if patient and check_password_hash(
             patient["password"], password
         ):
-
             session["patient_id"] = patient["id"]
             session["patient_name"] = patient["full_name"]
 
             flash("Login successful!")
-
             return redirect(url_for("medicine_reminder"))
 
         flash("Invalid username or password.")
@@ -652,12 +836,10 @@ def patient_login():
 
 @app.route("/patient-logout")
 def patient_logout():
-
     session.pop("patient_id", None)
     session.pop("patient_name", None)
 
     flash("You have logged out successfully.")
-
     return redirect(url_for("home"))
 
 
@@ -667,7 +849,6 @@ def patient_logout():
 
 @app.route("/doctors")
 def doctor_info():
-
     conn = get_db_connection()
 
     records = conn.execute("""
@@ -678,10 +859,7 @@ def doctor_info():
 
     conn.close()
 
-    return render_template(
-        "doctors.html",
-        doctors=records
-    )
+    return render_template("doctors.html", doctors=records)
 
 
 # --------------------------------------------------
@@ -690,7 +868,6 @@ def doctor_info():
 
 @app.route("/op-status")
 def live_op_status():
-
     conn = get_db_connection()
 
     records = conn.execute("""
@@ -701,10 +878,7 @@ def live_op_status():
 
     conn.close()
 
-    return render_template(
-        "op_status.html",
-        op_status=records
-    )
+    return render_template("op_status.html", op_status=records)
 
 
 # --------------------------------------------------
@@ -713,7 +887,6 @@ def live_op_status():
 
 @app.route("/beds")
 def bed_availability():
-
     conn = get_db_connection()
 
     records = conn.execute(
@@ -722,10 +895,7 @@ def bed_availability():
 
     conn.close()
 
-    return render_template(
-        "beds.html",
-        beds=records
-    )
+    return render_template("beds.html", beds=records)
 
 
 # --------------------------------------------------
@@ -735,23 +905,16 @@ def bed_availability():
 @app.route("/add-doctor", methods=["POST"])
 @staff_required
 def add_doctor():
-
     name = request.form.get("name", "").strip()
     specialization = request.form.get("specialization", "").strip()
     days = request.form.get("days", "").strip()
     time = request.form.get("time", "").strip()
     status = request.form.get("status", "").strip()
 
-    allowed_statuses = [
-        "Available",
-        "Not Available",
-        "On Leave"
-    ]
+    allowed_statuses = ["Available", "Not Available", "On Leave"]
 
     if not all([name, specialization, days, time, status]):
-
         flash("Please fill in all doctor details.")
-
         return redirect(url_for("staff_dashboard"))
 
     if (
@@ -761,26 +924,17 @@ def add_doctor():
         or len(time) > 100
         or status not in allowed_statuses
     ):
-
         flash("Invalid doctor information.")
-
         return redirect(url_for("staff_dashboard"))
 
     conn = get_db_connection()
 
     try:
-
         conn.execute("""
             INSERT INTO doctors
             (name, specialization, days, time, status)
             VALUES (?, ?, ?, ?, ?)
-        """, (
-            name,
-            specialization,
-            days,
-            time,
-            status
-        ))
+        """, (name, specialization, days, time, status))
 
         conn.execute("""
             INSERT INTO op_status
@@ -789,21 +943,15 @@ def add_doctor():
         """, (name,))
 
         conn.commit()
-
         flash("New doctor added successfully!")
 
     except sqlite3.IntegrityError:
-
         conn.rollback()
-
         flash("A doctor with this name already exists.")
 
     except sqlite3.Error:
-
         conn.rollback()
-
         app.logger.exception("Doctor creation failed")
-
         flash("Unable to add doctor. Please try again.")
 
     finally:
@@ -819,23 +967,16 @@ def add_doctor():
 @app.route("/edit-doctor/<int:doctor_id>", methods=["POST"])
 @staff_required
 def edit_doctor(doctor_id):
-
     name = request.form.get("name", "").strip()
     specialization = request.form.get("specialization", "").strip()
     days = request.form.get("days", "").strip()
     time = request.form.get("time", "").strip()
     status = request.form.get("status", "").strip()
 
-    allowed_statuses = [
-        "Available",
-        "Not Available",
-        "On Leave"
-    ]
+    allowed_statuses = ["Available", "Not Available", "On Leave"]
 
     if not all([name, specialization, days, time, status]):
-
         flash("Please fill in all doctor details.")
-
         return redirect(url_for("staff_dashboard"))
 
     if (
@@ -845,15 +986,12 @@ def edit_doctor(doctor_id):
         or len(time) > 100
         or status not in allowed_statuses
     ):
-
         flash("Invalid doctor information.")
-
         return redirect(url_for("staff_dashboard"))
 
     conn = get_db_connection()
 
     try:
-
         doctor = conn.execute("""
             SELECT name
             FROM doctors
@@ -861,9 +999,7 @@ def edit_doctor(doctor_id):
         """, (doctor_id,)).fetchone()
 
         if not doctor:
-
             flash("Doctor not found.")
-
             return redirect(url_for("staff_dashboard"))
 
         old_name = doctor["name"]
@@ -877,12 +1013,7 @@ def edit_doctor(doctor_id):
                 status = ?
             WHERE id = ?
         """, (
-            name,
-            specialization,
-            days,
-            time,
-            status,
-            doctor_id
+            name, specialization, days, time, status, doctor_id
         ))
 
         conn.execute("""
@@ -897,22 +1028,23 @@ def edit_doctor(doctor_id):
             WHERE doctor_id = ?
         """, (name, doctor_id))
 
-        conn.commit()
+        conn.execute("""
+            UPDATE op_slot_allocations
+            SET doctor_name = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE doctor_id = ?
+        """, (name, doctor_id))
 
+        conn.commit()
         flash("Doctor details updated successfully!")
 
     except sqlite3.IntegrityError:
-
         conn.rollback()
-
         flash("Another doctor already uses this name.")
 
     except sqlite3.Error:
-
         conn.rollback()
-
         app.logger.exception("Doctor update failed")
-
         flash("Unable to update doctor details.")
 
     finally:
@@ -928,11 +1060,9 @@ def edit_doctor(doctor_id):
 @app.route("/delete-doctor/<int:doctor_id>", methods=["POST"])
 @staff_required
 def delete_doctor(doctor_id):
-
     conn = get_db_connection()
 
     try:
-
         doctor = conn.execute("""
             SELECT name
             FROM doctors
@@ -940,9 +1070,7 @@ def delete_doctor(doctor_id):
         """, (doctor_id,)).fetchone()
 
         if not doctor:
-
             flash("Doctor not found.")
-
             return redirect(url_for("staff_dashboard"))
 
         doctor_name = doctor["name"]
@@ -953,21 +1081,196 @@ def delete_doctor(doctor_id):
         """, (doctor_name,))
 
         conn.execute("""
+            DELETE FROM op_slot_allocations
+            WHERE doctor_id = ?
+        """, (doctor_id,))
+
+        conn.execute("""
             DELETE FROM doctors
             WHERE id = ?
         """, (doctor_id,))
 
         conn.commit()
-
         flash("Doctor deleted successfully!")
 
     except sqlite3.Error:
-
         conn.rollback()
-
         app.logger.exception("Doctor deletion failed")
-
         flash("Unable to delete doctor. Please try again.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("staff_dashboard"))
+
+
+# --------------------------------------------------
+# Save Daily OP Allocation - Staff Only
+# --------------------------------------------------
+
+@app.route("/save-op-allocation", methods=["POST"])
+@staff_required
+def save_op_allocation():
+    doctor_id = request.form.get("doctor_id", type=int)
+    allocation_date = request.form.get("allocation_date", "").strip()
+
+    try:
+        total_slots = int(request.form.get("total_slots", ""))
+        offline_slots = int(request.form.get("offline_slots", ""))
+        online_slots = int(request.form.get("online_slots", ""))
+    except (ValueError, TypeError):
+        flash("Please enter valid slot numbers.")
+        return redirect(url_for("staff_dashboard"))
+
+    release_time = request.form.get("release_time", "").strip()
+
+    try:
+        selected_date = datetime.strptime(
+            allocation_date, "%Y-%m-%d"
+        ).date()
+    except ValueError:
+        flash("Please select a valid allocation date.")
+        return redirect(url_for("staff_dashboard"))
+
+    if not doctor_id:
+        flash("Please select a doctor.")
+        return redirect(url_for("staff_dashboard"))
+
+    if (
+        selected_date < india_now().date()
+        or selected_date > india_now().date() + timedelta(days=90)
+    ):
+        flash("Allocation date must be within the next 90 days.")
+        return redirect(url_for("staff_dashboard"))
+
+    if (
+        total_slots < 1
+        or offline_slots < 0
+        or online_slots < 0
+        or total_slots != offline_slots + online_slots
+    ):
+        flash("Total slots must equal Offline slots plus Online slots.")
+        return redirect(url_for("staff_dashboard"))
+
+    if not release_time:
+        flash("Please enter the online slot release time.")
+        return redirect(url_for("staff_dashboard"))
+
+    try:
+        datetime.strptime(release_time, "%H:%M")
+    except ValueError:
+        flash("Release time must be in HH:MM format.")
+        return redirect(url_for("staff_dashboard"))
+
+    conn = get_db_connection()
+
+    try:
+        doctor = conn.execute("""
+            SELECT *
+            FROM doctors
+            WHERE id = ?
+        """, (doctor_id,)).fetchone()
+
+        if not doctor:
+            flash("Doctor not found.")
+            return redirect(url_for("staff_dashboard"))
+
+        if selected_date.weekday() not in get_doctor_working_days(
+            doctor["days"]
+        ):
+            flash("The selected doctor does not work on this date.")
+            return redirect(url_for("staff_dashboard"))
+
+        available_capacity = len(
+            get_doctor_time_slots(doctor["time"])
+        )
+
+        if total_slots > available_capacity:
+            flash(
+                f"Total allocation cannot exceed the doctor's "
+                f"{available_capacity} available 30-minute slots."
+            )
+            return redirect(url_for("staff_dashboard"))
+
+        existing = conn.execute("""
+            SELECT *
+            FROM op_slot_allocations
+            WHERE doctor_id = ?
+              AND allocation_date = ?
+        """, (doctor_id, allocation_date)).fetchone()
+
+        already_booked = get_online_booked_count(
+            doctor_id, selected_date, conn
+        )
+
+        if online_slots < already_booked:
+            flash(
+                f"There are already {already_booked} active online "
+                f"bookings. Online quota cannot be lower than this."
+            )
+            return redirect(url_for("staff_dashboard"))
+
+        if existing and existing["released"]:
+            flash(
+                "This day's online quota has already been released. "
+                "A released allocation cannot be edited."
+            )
+            return redirect(url_for("staff_dashboard"))
+
+        if selected_date == india_now().date():
+            current_clock = india_now().strftime("%H:%M")
+
+            if release_time <= current_clock:
+                flash(
+                    "Release time has already passed today. "
+                    "Choose a future release time."
+                )
+                return redirect(url_for("staff_dashboard"))
+
+        conn.execute("""
+            INSERT INTO op_slot_allocations (
+                doctor_id,
+                doctor_name,
+                allocation_date,
+                total_slots,
+                offline_slots,
+                online_slots,
+                release_time,
+                released,
+                created_at,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0,
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            ON CONFLICT(doctor_id, allocation_date)
+            DO UPDATE SET
+                doctor_name = excluded.doctor_name,
+                total_slots = excluded.total_slots,
+                offline_slots = excluded.offline_slots,
+                online_slots = excluded.online_slots,
+                release_time = excluded.release_time,
+                updated_at = CURRENT_TIMESTAMP
+        """, (
+            doctor_id,
+            doctor["name"],
+            allocation_date,
+            total_slots,
+            offline_slots,
+            online_slots,
+            release_time
+        ))
+
+        conn.commit()
+
+        flash(
+            f"OP allocation saved for {doctor['name']}: "
+            f"{offline_slots} Offline and {online_slots} Online slots."
+        )
+
+    except sqlite3.Error:
+        conn.rollback()
+        app.logger.exception("OP allocation save failed")
+        flash("Unable to save OP allocation.")
 
     finally:
         conn.close()
@@ -982,7 +1285,6 @@ def delete_doctor(doctor_id):
 @app.route("/book-appointment", methods=["GET", "POST"])
 @patient_required
 def book_appointment():
-
     conn = get_db_connection()
 
     doctors = conn.execute("""
@@ -993,78 +1295,57 @@ def book_appointment():
     """).fetchall()
 
     if request.method == "POST":
-
-        doctor_id = request.form.get(
-            "doctor_id", ""
-        ).strip()
-
+        doctor_id = request.form.get("doctor_id", "").strip()
         appointment_date = request.form.get(
             "appointment_date", ""
         ).strip()
-
         appointment_time = request.form.get(
             "appointment_time", ""
         ).strip()
 
         try:
-
             doctor_id = int(doctor_id)
-
             selected_date = datetime.strptime(
-                appointment_date,
-                "%Y-%m-%d"
+                appointment_date, "%Y-%m-%d"
             ).date()
-
         except (ValueError, TypeError):
-
             conn.close()
-
             flash("Please select a valid doctor and appointment date.")
-
             return redirect(url_for("book_appointment"))
 
         if (
-            selected_date < date.today()
-            or selected_date > date.today() + timedelta(days=90)
+            selected_date < india_now().date()
+            or selected_date > india_now().date() + timedelta(days=90)
         ):
-
             conn.close()
-
             flash("Appointments can be booked only within the next 90 days.")
-
             return redirect(url_for("book_appointment"))
 
         doctor = conn.execute("""
             SELECT *
             FROM doctors
             WHERE id = ?
-            AND status = 'Available'
+              AND status = 'Available'
         """, (doctor_id,)).fetchone()
 
         if not doctor:
-
             conn.close()
-
             flash("Selected doctor is not available.")
-
             return redirect(url_for("book_appointment"))
 
         available_slots = get_available_appointment_slots(
-            doctor,
-            selected_date,
-            conn
+            doctor, selected_date, conn
         )
 
         if appointment_time not in available_slots:
-
             conn.close()
-
-            flash("Selected appointment slot is unavailable. Please choose another.")
-
+            flash(
+                "Selected appointment slot is unavailable. "
+                "Please choose another."
+            )
             return redirect(url_for("book_appointment"))
 
         try:
-
             conn.execute("""
                 INSERT INTO appointments (
                     patient_id,
@@ -1087,27 +1368,22 @@ def book_appointment():
             conn.close()
 
             flash("Appointment booked successfully!")
-
             return redirect(url_for("my_appointments"))
 
         except sqlite3.IntegrityError:
-
             conn.rollback()
             conn.close()
-
-            flash("This time slot has already been booked. Please choose another.")
-
+            flash(
+                "This time slot has already been booked. "
+                "Please choose another."
+            )
             return redirect(url_for("book_appointment"))
 
         except sqlite3.Error:
-
             conn.rollback()
             conn.close()
-
             app.logger.exception("Appointment booking failed")
-
             flash("Unable to book appointment. Please try again.")
-
             return redirect(url_for("book_appointment"))
 
     conn.close()
@@ -1115,9 +1391,9 @@ def book_appointment():
     return render_template(
         "appointment_booking.html",
         doctors=doctors,
-        today=date.today().isoformat(),
+        today=india_now().date().isoformat(),
         max_date=(
-            date.today() + timedelta(days=90)
+            india_now().date() + timedelta(days=90)
         ).isoformat()
     )
 
@@ -1129,19 +1405,12 @@ def book_appointment():
 @app.route("/api/appointment-slots")
 @patient_required
 def appointment_slots():
-
-    doctor_id = request.args.get(
-        "doctor_id",
-        type=int
-    )
-
+    doctor_id = request.args.get("doctor_id", type=int)
     appointment_date = request.args.get(
-        "appointment_date",
-        ""
+        "appointment_date", ""
     ).strip()
 
     if not doctor_id or not appointment_date:
-
         return jsonify({
             "success": False,
             "message": "Please select a doctor and date.",
@@ -1149,14 +1418,10 @@ def appointment_slots():
         }), 400
 
     try:
-
         selected_date = datetime.strptime(
-            appointment_date,
-            "%Y-%m-%d"
+            appointment_date, "%Y-%m-%d"
         ).date()
-
     except ValueError:
-
         return jsonify({
             "success": False,
             "message": "Invalid appointment date.",
@@ -1164,10 +1429,9 @@ def appointment_slots():
         }), 400
 
     if (
-        selected_date < date.today()
-        or selected_date > date.today() + timedelta(days=90)
+        selected_date < india_now().date()
+        or selected_date > india_now().date() + timedelta(days=90)
     ):
-
         return jsonify({
             "success": False,
             "message": "Please select a date within the next 90 days.",
@@ -1180,13 +1444,11 @@ def appointment_slots():
         SELECT *
         FROM doctors
         WHERE id = ?
-        AND status = 'Available'
+          AND status = 'Available'
     """, (doctor_id,)).fetchone()
 
     if not doctor:
-
         conn.close()
-
         return jsonify({
             "success": False,
             "message": "Doctor is not available.",
@@ -1194,21 +1456,43 @@ def appointment_slots():
         })
 
     slots = get_available_appointment_slots(
-        doctor,
-        selected_date,
-        conn
+        doctor, selected_date, conn
     )
+
+    allocation = get_op_allocation(
+        doctor_id, selected_date, conn
+    )
+
+    quota_info = None
+
+    if allocation:
+        booked_count = get_online_booked_count(
+            doctor_id, selected_date, conn
+        )
+
+        quota_info = {
+            "total_slots": allocation["total_slots"],
+            "offline_slots": allocation["offline_slots"],
+            "online_slots": allocation["online_slots"],
+            "online_booked": booked_count,
+            "online_remaining": max(
+                0, allocation["online_slots"] - booked_count
+            ),
+            "release_time": allocation["release_time"],
+            "released": bool(allocation["released"])
+        }
 
     conn.close()
 
     return jsonify({
         "success": True,
         "message": (
-            "Available appointment slots."
+            "Available online appointment slots."
             if slots
-            else "No appointment slots available for this date."
+            else "No online appointment slots available for this date."
         ),
-        "slots": slots
+        "slots": slots,
+        "quota": quota_info
     })
 
 
@@ -1219,7 +1503,6 @@ def appointment_slots():
 @app.route("/my-appointments")
 @patient_required
 def my_appointments():
-
     conn = get_db_connection()
 
     appointments = conn.execute("""
@@ -1247,15 +1530,14 @@ def my_appointments():
 )
 @patient_required
 def cancel_appointment(appointment_id):
-
     conn = get_db_connection()
 
     cursor = conn.execute("""
         UPDATE appointments
         SET status = 'Cancelled'
         WHERE id = ?
-        AND patient_id = ?
-        AND status = 'Booked'
+          AND patient_id = ?
+          AND status = 'Booked'
     """, (
         appointment_id,
         session["patient_id"]
@@ -1265,11 +1547,8 @@ def cancel_appointment(appointment_id):
     conn.close()
 
     if cursor.rowcount > 0:
-
         flash("Appointment cancelled successfully!")
-
     else:
-
         flash("Appointment not found or already cancelled.")
 
     return redirect(url_for("my_appointments"))
@@ -1282,7 +1561,6 @@ def cancel_appointment(appointment_id):
 @app.route("/medicine-scanner")
 @patient_required
 def medicine_scanner():
-
     return render_template("medicine_scanner.html")
 
 
@@ -1293,7 +1571,6 @@ def medicine_scanner():
 @app.route("/api/medicine-lookup", methods=["POST"])
 @patient_required
 def medicine_lookup():
-
     data = request.get_json(silent=True) or {}
 
     search_term = str(
@@ -1301,7 +1578,6 @@ def medicine_lookup():
     ).strip()
 
     if not search_term:
-
         return jsonify({
             "success": False,
             "message": "Please provide a medicine name.",
@@ -1309,7 +1585,6 @@ def medicine_lookup():
         }), 400
 
     if len(search_term) > 100:
-
         return jsonify({
             "success": False,
             "message": "Search term is too long.",
@@ -1325,7 +1600,6 @@ def medicine_lookup():
     }
 
     normalized_term = search_term.lower().strip()
-
     terms_to_try = []
 
     mapped_term = search_aliases.get(normalized_term)
@@ -1338,41 +1612,31 @@ def medicine_lookup():
     unique_terms = []
 
     for term in terms_to_try:
-
         if term.lower() not in [
             item.lower() for item in unique_terms
         ]:
-
             unique_terms.append(term)
 
     try:
-
         results = []
         matched_term = ""
         search_method = ""
 
         for term in unique_terms:
-
             results = rxnorm_exact_search(term)
 
             if results:
-
                 matched_term = term
                 search_method = "Exact"
-
                 break
 
         if not results:
-
             for term in unique_terms:
-
                 results = rxnorm_approximate_search(term)
 
                 if results:
-
                     matched_term = term
                     search_method = "Approximate"
-
                     break
 
         return jsonify({
@@ -1386,16 +1650,14 @@ def medicine_lookup():
             "message": (
                 "Medicine database results found."
                 if results
-                else "No matching medicine found in RxNorm. OCR information is available, but the medicine is not verified by this database."
+                else "No matching medicine found in RxNorm. "
+                     "OCR information is available, but the medicine "
+                     "is not verified by this database."
             )
         })
 
     except urllib.error.HTTPError as error:
-
-        app.logger.warning(
-            "RxNorm HTTP error: %s",
-            error.code
-        )
+        app.logger.warning("RxNorm HTTP error: %s", error.code)
 
         return jsonify({
             "success": False,
@@ -1409,25 +1671,18 @@ def medicine_lookup():
         TimeoutError,
         ConnectionError
     ) as error:
-
-        app.logger.warning(
-            "RxNorm connection error: %s",
-            error
-        )
+        app.logger.warning("RxNorm connection error: %s", error)
 
         return jsonify({
             "success": False,
             "error_code": "RXNORM_CONNECTION_ERROR",
-            "message": "Unable to connect to the medicine database. Please check your internet connection and try again.",
+            "message": "Unable to connect to the medicine database. "
+                       "Please check your internet connection and try again.",
             "results": []
         }), 502
 
     except json.JSONDecodeError as error:
-
-        app.logger.warning(
-            "RxNorm returned invalid JSON: %s",
-            error
-        )
+        app.logger.warning("RxNorm returned invalid JSON: %s", error)
 
         return jsonify({
             "success": False,
@@ -1437,10 +1692,7 @@ def medicine_lookup():
         }), 502
 
     except Exception:
-
-        app.logger.exception(
-            "Unexpected RxNorm lookup error"
-        )
+        app.logger.exception("Unexpected RxNorm lookup error")
 
         return jsonify({
             "success": False,
@@ -1456,13 +1708,11 @@ def medicine_lookup():
 
 @app.route("/qr-scanner")
 def qr_scanner():
-
     return render_template("qr_scanner.html")
 
 
 @app.route("/validate-hospital-qr", methods=["POST"])
 def validate_hospital_qr():
-
     data = request.get_json(silent=True) or {}
 
     scanned_code = str(
@@ -1470,7 +1720,6 @@ def validate_hospital_qr():
     ).strip()
 
     if not scanned_code:
-
         return jsonify({
             "success": False,
             "message": "No QR code detected."
@@ -1480,7 +1729,6 @@ def validate_hospital_qr():
         scanned_code,
         SMARTCARE_QR_TOKEN
     ):
-
         return jsonify({
             "success": True,
             "message": "Valid SmartCare Hospital QR Code!",
@@ -1514,7 +1762,6 @@ MEDICINE_TIMINGS = {
 @app.route("/medicine-reminder")
 @patient_required
 def medicine_reminder():
-
     conn = get_db_connection()
 
     reminders = conn.execute("""
@@ -1539,33 +1786,23 @@ def medicine_reminder():
 @app.route("/save-reminder", methods=["POST"])
 @patient_required
 def save_reminder():
-
     medicine_name = request.form.get(
         "medicine_name", ""
     ).strip()
 
-    dosage = request.form.get(
-        "dosage", ""
-    ).strip()
-
+    dosage = request.form.get("dosage", "").strip()
     selected_periods = request.form.getlist("periods")
 
     if not medicine_name:
-
         flash("Please enter medicine name.")
-
         return redirect(url_for("medicine_reminder"))
 
     if len(medicine_name) > 100 or len(dosage) > 100:
-
         flash("Medicine name or dosage is too long.")
-
         return redirect(url_for("medicine_reminder"))
 
     if not selected_periods:
-
         flash("Please select at least one medicine timing.")
-
         return redirect(url_for("medicine_reminder"))
 
     if (
@@ -1575,55 +1812,37 @@ def save_reminder():
             for period in selected_periods
         )
     ):
-
         flash("Please select valid medicine timings.")
-
         return redirect(url_for("medicine_reminder"))
 
     validated_reminders = []
 
     for period in selected_periods:
-
         time_field = MEDICINE_TIMINGS[period]
-
         reminder_time = request.form.get(
             time_field, ""
         ).strip()
 
         try:
-
-            datetime.strptime(
-                reminder_time,
-                "%H:%M"
-            )
-
+            datetime.strptime(reminder_time, "%H:%M")
         except ValueError:
-
-            flash(
-                "Please select a valid time for " + period + "."
-            )
-
+            flash("Please select a valid time for " + period + ".")
             return redirect(url_for("medicine_reminder"))
 
-        validated_reminders.append(
-            (period, reminder_time)
-        )
+        validated_reminders.append((period, reminder_time))
 
     patient_id = session["patient_id"]
-
     conn = get_db_connection()
 
     try:
-
         for period, reminder_time in validated_reminders:
-
             existing = conn.execute("""
                 SELECT id
                 FROM medicine_reminders
                 WHERE patient_id = ?
-                AND LOWER(TRIM(medicine_name)) = LOWER(TRIM(?))
-                AND LOWER(TRIM(COALESCE(dosage, ''))) = LOWER(TRIM(?))
-                AND period = ?
+                  AND LOWER(TRIM(medicine_name)) = LOWER(TRIM(?))
+                  AND LOWER(TRIM(COALESCE(dosage, ''))) = LOWER(TRIM(?))
+                  AND period = ?
             """, (
                 patient_id,
                 medicine_name,
@@ -1632,20 +1851,17 @@ def save_reminder():
             )).fetchone()
 
             if existing:
-
                 conn.execute("""
                     UPDATE medicine_reminders
                     SET reminder_time = ?
                     WHERE id = ?
-                    AND patient_id = ?
+                      AND patient_id = ?
                 """, (
                     reminder_time,
                     existing["id"],
                     patient_id
                 ))
-
             else:
-
                 conn.execute("""
                     INSERT INTO medicine_reminders
                     (
@@ -1665,13 +1881,10 @@ def save_reminder():
                 ))
 
         conn.commit()
-
         flash("Medicine reminders saved successfully!")
 
     except sqlite3.Error:
-
         conn.rollback()
-
         flash("Unable to save reminders. Please try again.")
 
     finally:
@@ -1690,13 +1903,12 @@ def save_reminder():
 )
 @patient_required
 def delete_reminder(reminder_id):
-
     conn = get_db_connection()
 
     cursor = conn.execute("""
         DELETE FROM medicine_reminders
         WHERE id = ?
-        AND patient_id = ?
+          AND patient_id = ?
     """, (
         reminder_id,
         session["patient_id"]
@@ -1705,15 +1917,11 @@ def delete_reminder(reminder_id):
     conn.commit()
 
     if cursor.rowcount > 0:
-
         flash("Medicine reminder deleted successfully!")
-
     else:
-
         flash("Medicine reminder not found.")
 
     conn.close()
-
     return redirect(url_for("medicine_reminder"))
 
 
@@ -1724,7 +1932,6 @@ def delete_reminder(reminder_id):
 @app.route("/save-medicine", methods=["POST"])
 @patient_required
 def save_medicine():
-
     data = request.get_json(silent=True) or {}
 
     medicine_name = str(
@@ -1735,13 +1942,8 @@ def save_medicine():
         data.get("generic_name", "")
     ).strip()
 
-    strength = str(
-        data.get("strength", "")
-    ).strip()
-
-    manufacturer = str(
-        data.get("manufacturer", "")
-    ).strip()
+    strength = str(data.get("strength", "")).strip()
+    manufacturer = str(data.get("manufacturer", "")).strip()
 
     expiry_date = str(
         data.get("expiry_date", "Not identified")
@@ -1760,21 +1962,18 @@ def save_medicine():
         or medicine_name == "Not identified"
         or not scanned_text
     ):
-
         return jsonify({
             "success": False,
             "message": "Medicine name and readable scan text are required."
         }), 400
 
     if len(scanned_text) > 10000:
-
         return jsonify({
             "success": False,
             "message": "Scanned text is too long."
         }), 400
 
     if len(expiry_date) > 20:
-
         return jsonify({
             "success": False,
             "message": "Invalid expiry date information."
@@ -1790,17 +1989,15 @@ def save_medicine():
         expiry_status = "Not identified"
 
     patient_id = session["patient_id"]
-
     conn = get_db_connection()
 
     try:
-
         previous_records = conn.execute("""
             SELECT *
             FROM medicine_history
             WHERE patient_id = ?
-            AND LOWER(TRIM(medicine_name)) = LOWER(TRIM(?))
-            AND LOWER(TRIM(COALESCE(strength, ''))) = LOWER(TRIM(?))
+              AND LOWER(TRIM(medicine_name)) = LOWER(TRIM(?))
+              AND LOWER(TRIM(COALESCE(strength, ''))) = LOWER(TRIM(?))
             ORDER BY id DESC
             LIMIT 5
         """, (
@@ -1810,8 +2007,7 @@ def save_medicine():
         )).fetchall()
 
         previous_scans = [
-            dict(record)
-            for record in previous_records
+            dict(record) for record in previous_records
         ]
 
         conn.execute("""
@@ -1841,12 +2037,8 @@ def save_medicine():
         conn.commit()
 
     except sqlite3.Error:
-
         conn.rollback()
-
-        app.logger.exception(
-            "Medicine history save failed"
-        )
+        app.logger.exception("Medicine history save failed")
 
         return jsonify({
             "success": False,
@@ -1873,7 +2065,6 @@ def save_medicine():
 @app.route("/medicine-history")
 @patient_required
 def medicine_history():
-
     conn = get_db_connection()
 
     records = conn.execute("""
@@ -1901,13 +2092,12 @@ def medicine_history():
 )
 @patient_required
 def delete_medicine(medicine_id):
-
     conn = get_db_connection()
 
     cursor = conn.execute("""
         DELETE FROM medicine_history
         WHERE id = ?
-        AND patient_id = ?
+          AND patient_id = ?
     """, (
         medicine_id,
         session["patient_id"]
@@ -1916,15 +2106,11 @@ def delete_medicine(medicine_id):
     conn.commit()
 
     if cursor.rowcount > 0:
-
         flash("Medicine history deleted successfully!")
-
     else:
-
         flash("Medicine record not found.")
 
     conn.close()
-
     return redirect(url_for("medicine_history"))
 
 
@@ -1934,9 +2120,7 @@ def delete_medicine(medicine_id):
 
 @app.route("/staff-login", methods=["GET", "POST"])
 def staff_login():
-
     if request.method == "POST":
-
         username = request.form["username"]
         password = request.form["password"]
 
@@ -1950,14 +2134,10 @@ def staff_login():
         conn.close()
 
         if staff and check_password_hash(
-            staff["password"],
-            password
+            staff["password"], password
         ):
-
             session.clear()
-
             session["staff"] = username
-
             return redirect(url_for("staff_dashboard"))
 
         flash("Invalid username or password")
@@ -1972,7 +2152,6 @@ def staff_login():
 @app.route("/staff-dashboard")
 @staff_required
 def staff_dashboard():
-
     conn = get_db_connection()
 
     records = conn.execute("""
@@ -1992,13 +2171,58 @@ def staff_dashboard():
         ORDER BY id ASC
     """).fetchall()
 
+    today_allocations = conn.execute("""
+        SELECT *
+        FROM op_slot_allocations
+        WHERE allocation_date <= ?
+    """, (india_now().date().isoformat(),)).fetchall()
+
+    for allocation in today_allocations:
+        refresh_op_slot_release(allocation, conn)
+
+    allocations = conn.execute("""
+        SELECT a.*,
+               d.specialization,
+               d.time AS doctor_time
+        FROM op_slot_allocations a
+        LEFT JOIN doctors d ON d.id = a.doctor_id
+        ORDER BY a.allocation_date DESC, a.doctor_name ASC
+    """).fetchall()
+
+    allocation_rows = []
+
+    for allocation in allocations:
+        booked_count = get_online_booked_count(
+            allocation["doctor_id"],
+            date.fromisoformat(allocation["allocation_date"]),
+            conn
+        )
+
+        row = dict(allocation)
+        row["online_booked"] = booked_count
+        row["online_remaining"] = max(
+            0, allocation["online_slots"] - booked_count
+        )
+        row["offline_after_release"] = (
+            allocation["offline_slots"]
+            + (
+                allocation["online_slots"] - booked_count
+                if allocation["released"]
+                else 0
+            )
+        )
+
+        allocation_rows.append(row)
+
     conn.close()
 
     return render_template(
         "staff_dashboard.html",
         op_status=records,
         beds=bed_records,
-        doctors=doctor_records
+        doctors=doctor_records,
+        op_allocations=allocation_rows,
+        today=india_now().date().isoformat()
     )
 
 
@@ -2008,9 +2232,7 @@ def staff_dashboard():
 
 @app.route("/logout")
 def logout():
-
     session.clear()
-
     return redirect(url_for("staff_login"))
 
 
@@ -2021,7 +2243,6 @@ def logout():
 @app.route("/update-op", methods=["POST"])
 @staff_required
 def update_op():
-
     doctor_name = request.form.get(
         "doctor_name", ""
     ).strip()
@@ -2029,14 +2250,10 @@ def update_op():
     status = request.form.get("status")
 
     try:
-
         waiting = int(request.form.get("waiting"))
         remaining = int(request.form.get("remaining"))
-
     except (ValueError, TypeError):
-
         flash("Please enter valid numbers.")
-
         return redirect(url_for("staff_dashboard"))
 
     allowed_statuses = [
@@ -2050,9 +2267,7 @@ def update_op():
         or waiting < 0
         or remaining < 0
     ):
-
         flash("Invalid OP details.")
-
         return redirect(url_for("staff_dashboard"))
 
     conn = get_db_connection()
@@ -2064,7 +2279,6 @@ def update_op():
     """, (doctor_name,)).fetchone()
 
     if doctor:
-
         conn.execute("""
             UPDATE op_status
             SET status = ?,
@@ -2072,22 +2286,15 @@ def update_op():
                 remaining = ?
             WHERE doctor_name = ?
         """, (
-            status,
-            waiting,
-            remaining,
-            doctor_name
+            status, waiting, remaining, doctor_name
         ))
 
         conn.commit()
-
         flash("OP details updated successfully!")
-
     else:
-
         flash("Doctor not found.")
 
     conn.close()
-
     return redirect(url_for("staff_dashboard"))
 
 
@@ -2098,19 +2305,14 @@ def update_op():
 @app.route("/update-beds", methods=["POST"])
 @staff_required
 def update_beds():
-
     bed_type = request.form.get("bed_type")
 
     try:
-
         available_beds = int(
             request.form.get("available_beds")
         )
-
     except (ValueError, TypeError):
-
         flash("Please enter a valid bed count.")
-
         return redirect(url_for("staff_dashboard"))
 
     conn = get_db_connection()
@@ -2122,33 +2324,25 @@ def update_beds():
     """, (bed_type,)).fetchone()
 
     if not bed:
-
         flash("Bed category not found.")
 
     elif (
         available_beds < 0
         or available_beds > bed["total_beds"]
     ):
-
         flash("Available beds must be between 0 and total beds.")
 
     else:
-
         conn.execute("""
             UPDATE bed_availability
             SET available_beds = ?
             WHERE bed_type = ?
-        """, (
-            available_beds,
-            bed_type
-        ))
+        """, (available_beds, bed_type))
 
         conn.commit()
-
         flash("Bed availability updated successfully!")
 
     conn.close()
-
     return redirect(url_for("staff_dashboard"))
 
 
@@ -2161,6 +2355,18 @@ create_medicine_reminders_table()
 initialize_patient_privacy()
 initialize_doctor_management()
 initialize_appointments()
+initialize_op_slot_allocations()
+
+
+# --------------------------------------------------
+# Start OP Automatic Release Scheduler
+# --------------------------------------------------
+
+start_op_scheduler()
+atexit.register(
+    lambda: op_scheduler.shutdown(wait=False)
+    if op_scheduler.running else None
+)
 
 
 # --------------------------------------------------
@@ -2168,7 +2374,6 @@ initialize_appointments()
 # --------------------------------------------------
 
 if __name__ == "__main__":
-
     app.run(
         host="0.0.0.0",
         port=5000,

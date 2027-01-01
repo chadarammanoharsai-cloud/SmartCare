@@ -100,6 +100,72 @@
             border-radius: 6px;
             margin-bottom: 10px;
         }
+
+        /* Online quota information */
+        .quota-card {
+            display: none;
+            margin-top: 20px;
+            padding: 18px;
+            background: #eefafa;
+            border: 1px solid #b7e2e5;
+            border-radius: 10px;
+        }
+
+        .quota-card h3 {
+            color: #087e8b;
+            margin-top: 0;
+            margin-bottom: 15px;
+        }
+
+        .quota-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .quota-item {
+            background: white;
+            padding: 12px;
+            border-radius: 7px;
+            border: 1px solid #dce9ec;
+        }
+
+        .quota-item span {
+            display: block;
+            color: #555;
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+
+        .quota-item strong {
+            color: #087e8b;
+            font-size: 20px;
+        }
+
+        .quota-status {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 6px;
+            background: #e3f5e8;
+            color: #176b35;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .quota-status.closed {
+            background: #fff0d9;
+            color: #925500;
+        }
+
+        @media (max-width: 450px) {
+            .container {
+                padding: 18px;
+            }
+
+            .quota-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
     </style>
 </head>
 
@@ -147,14 +213,60 @@
 
     </form>
 
+    <!-- Online OP Quota Information -->
+    <div class="quota-card" id="quotaCard">
+
+        <h3>Online OP Slot Availability</h3>
+
+        <div class="quota-grid">
+
+            <div class="quota-item">
+                <span>Total Allocated Slots</span>
+                <strong id="totalSlots">0</strong>
+            </div>
+
+            <div class="quota-item">
+                <span>Offline Slots</span>
+                <strong id="offlineSlots">0</strong>
+            </div>
+
+            <div class="quota-item">
+                <span>Online Slots</span>
+                <strong id="onlineSlots">0</strong>
+            </div>
+
+            <div class="quota-item">
+                <span>Online Booked</span>
+                <strong id="onlineBooked">0</strong>
+            </div>
+
+            <div class="quota-item">
+                <span>Online Remaining</span>
+                <strong id="onlineRemaining">0</strong>
+            </div>
+
+            <div class="quota-item">
+                <span>Release Time</span>
+                <strong id="releaseTime">--</strong>
+            </div>
+
+        </div>
+
+        <div class="quota-status" id="quotaStatus"></div>
+
+    </div>
+
     <div id="slotMessage" class="message"></div>
 
-    <form method="POST" action="{{ url_for('book_appointment') }}" id="bookingForm" style="display:none;">
+    <form method="POST"
+          action="{{ url_for('book_appointment') }}"
+          id="bookingForm"
+          style="display:none;">
 
         <input type="hidden" name="doctor_id" id="bookingDoctor">
         <input type="hidden" name="appointment_date" id="bookingDate">
 
-        <h3>Available Time Slots</h3>
+        <h3>Available Online Appointment Slots</h3>
 
         <div class="slots" id="slotContainer"></div>
 
@@ -173,6 +285,61 @@
 
 <script>
 
+function displayQuota(quota) {
+
+    const quotaCard = document.getElementById("quotaCard");
+    const quotaStatus = document.getElementById("quotaStatus");
+
+    if (!quota) {
+        quotaCard.style.display = "none";
+        return;
+    }
+
+    document.getElementById("totalSlots").textContent =
+        quota.total_slots ?? 0;
+
+    document.getElementById("offlineSlots").textContent =
+        quota.offline_slots ?? 0;
+
+    document.getElementById("onlineSlots").textContent =
+        quota.online_slots ?? 0;
+
+    document.getElementById("onlineBooked").textContent =
+        quota.online_booked ?? 0;
+
+    document.getElementById("onlineRemaining").textContent =
+        quota.online_remaining ?? 0;
+
+    document.getElementById("releaseTime").textContent =
+        quota.release_time || "--";
+
+    if (quota.released) {
+
+        quotaStatus.textContent =
+            "Online booking is closed. Unused online slots have been released to offline OP.";
+
+        quotaStatus.className = "quota-status closed";
+
+    } else if (Number(quota.online_remaining) <= 0) {
+
+        quotaStatus.textContent =
+            "No online slots remaining. Online quota is fully booked.";
+
+        quotaStatus.className = "quota-status closed";
+
+    } else {
+
+        quotaStatus.textContent =
+            "Online booking is open. You can book from the available slots.";
+
+        quotaStatus.className = "quota-status";
+
+    }
+
+    quotaCard.style.display = "block";
+}
+
+
 async function loadSlots() {
 
     const doctorId = document.getElementById("doctor_id").value;
@@ -184,6 +351,8 @@ async function loadSlots() {
 
     bookingForm.style.display = "none";
     container.innerHTML = "";
+
+    document.getElementById("quotaCard").style.display = "none";
 
     if (!doctorId || !appointmentDate) {
         message.textContent = "Please select doctor and date.";
@@ -205,8 +374,11 @@ async function loadSlots() {
             return;
         }
 
-        if (!data.slots.length) {
-            message.textContent = data.message;
+        // Display online quota information when supplied by the API.
+        displayQuota(data.quota);
+
+        if (!Array.isArray(data.slots) || data.slots.length === 0) {
+            message.textContent = data.message || "No online appointment slots available.";
             return;
         }
 

@@ -1,0 +1,73 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SmartCare - Medicine Scanner</title>
+    <style>
+        body {
+            font-family: Arial;
+            background: #f2f7fa;
+            text-align: center;
+            margin: 0;
+        }
+
+        header {
+            background: #008b8b;
+            color: white;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            max-width: 500px;
+            margin: 40px auto;
+            padding: 25px;
+            border-radius: 12px;
+        }
+
+        button {
+            background: #008b8b;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 8px;
+        }
+
+        input {
+            padding: 10px;
+            margin: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>SmartCare Medicine Scanner</h1>
+    <p>Scan and identify your medicines</p>
+</header>
+
+<div class="container">
+
+    <h2>Medicine Identification</h2>
+
+    <p>Choose a medicine image to identify it.</p>
+
+    <input type="file" accept="image/*" capture="environment">
+
+    <br>
+
+    <button onclick="alert('Medicine scanner will be activated soon!')">
+        Scan Medicine
+    </button>
+
+    <h3>Previous Medicine History</h3>
+
+    <p>Your scanned medicines will appear here.</p>
+
+</div>
+
+</body>
+</html>

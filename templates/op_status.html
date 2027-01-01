@@ -10,130 +10,502 @@
 
     <meta http-equiv="refresh" content="30">
 
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
-            font-family: Arial, sans-serif;
-            background: #f4f7fa;
             margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f3f7fb;
+            color: #18344a;
+        }
+
+        .op-header {
+            background: white;
+            padding: 17px 6%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            box-shadow: 0 3px 12px #00000010;
+        }
+
+        .brand {
+            font-size: 25px;
+            font-weight: bold;
+            color: #087f8c;
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .nav-links a {
+            color: #18344a;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .language-switch {
+            padding: 9px 15px;
+            border: 1px solid #087f8c;
+            border-radius: 7px;
+            background: white;
+            color: #087f8c;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .hero {
+            background: linear-gradient(120deg, #063b55, #0796a2);
+            color: white;
+            padding: 48px 20px;
             text-align: center;
         }
 
-        header {
-            background: #008b8b;
-            color: white;
-            padding: 20px;
+        .hero h1 {
+            font-size: 34px;
+            margin: 0 0 12px;
+        }
+
+        .hero p {
+            font-size: 16px;
+            opacity: 0.92;
         }
 
         .home-button {
             display: inline-block;
-            background: #008b8b;
-            color: white;
-            padding: 10px 20px;
-            text-decoration: none;
-            border-radius: 5px;
-            margin: 15px;
-        }
-
-        .home-button:hover {
-            background: #006666;
-        }
-
-        h2 {
-            margin-top: 35px;
-            color: #234;
-        }
-
-        .container {
-            display: flex;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 25px;
-            padding: 30px;
-        }
-
-        .card {
+            margin-top: 15px;
             background: white;
-            width: 260px;
+            color: #087f8c;
+            padding: 11px 22px;
+            text-decoration: none;
+            border-radius: 7px;
+            font-weight: bold;
+        }
+
+        .main-container {
+            max-width: 1200px;
+            margin: auto;
+            padding: 40px 20px 55px;
+        }
+
+        .section-heading {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .section-heading h2 {
+            font-size: 27px;
+            color: #123b50;
+        }
+
+        .section-heading p {
+            color: #64748b;
+        }
+
+        .live-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #e5f7ed;
+            color: #16834a;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+
+        .live-dot {
+            width: 9px;
+            height: 9px;
+            background: #16a34a;
+            border-radius: 50%;
+        }
+
+        .op-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 23px;
+        }
+
+        .op-card {
+            background: white;
+            border-radius: 14px;
             padding: 25px;
+            border: 1px solid #e5edf2;
+            box-shadow: 0 5px 18px #173d5010;
+            transition: 0.25s;
+            border-top: 4px solid #0796a2;
+        }
+
+        .op-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px #173d5020;
+        }
+
+        .doctor-icon {
+            width: 52px;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #e2f4f5;
             border-radius: 12px;
-            box-shadow: 0 3px 10px #ccc;
+            font-size: 27px;
+            margin-bottom: 15px;
         }
 
-        .running {
-            color: green;
-            font-weight: bold;
+        .op-card h3 {
+            color: #123b50;
+            font-size: 20px;
+            margin: 0 0 16px;
         }
 
-        .completed {
-            color: red;
+        .status-badge {
+            display: inline-block;
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 13px;
             font-weight: bold;
+            margin-bottom: 17px;
+            background: #dcfce7;
+            color: #15803d;
         }
 
-        .not-started {
-            color: orange;
+        .status-not-started {
+            background: #fff4d6;
+            color: #a16207;
+        }
+
+        .status-completed {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 13px 0;
+            border-top: 1px solid #edf1f5;
+            gap: 10px;
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        .stat-value {
+            font-size: 19px;
             font-weight: bold;
+            color: #087f8c;
+        }
+
+        .empty-message {
+            grid-column: 1 / -1;
+            background: white;
+            padding: 35px;
+            text-align: center;
+            border-radius: 12px;
+            color: #64748b;
+        }
+
+        .refresh-note {
+            text-align: center;
+            margin-top: 28px;
+            color: #64748b;
+            font-size: 13px;
         }
 
         .doctor-link {
-            color: #008b8b;
+            display: block;
+            width: fit-content;
+            margin: 25px auto 0;
+            background: #087f8c;
+            color: white;
+            padding: 13px 23px;
             text-decoration: none;
-            margin: 15px;
+            border-radius: 7px;
+            font-weight: bold;
+        }
+
+        .doctor-link:hover {
+            background: #06636d;
+        }
+
+        footer {
+            background: #092f43;
+            color: white;
+            text-align: center;
+            padding: 22px;
+            font-size: 14px;
+        }
+
+        @media(max-width: 600px) {
+            .op-header {
+                justify-content: center;
+            }
+
+            .nav-links {
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+
+            .hero h1 {
+                font-size: 27px;
+            }
+
+            .main-container {
+                padding: 30px 15px;
+            }
         }
     </style>
 </head>
 
 <body>
 
-<!-- Home Button -->
-<div style="text-align: left;">
-    <a href="{{ url_for('home') }}" class="home-button">
-        🏠 Home
-    </a>
-</div>
+<header class="op-header">
 
-<header>
-    <h1>🏥 SmartCare</h1>
+    <div class="brand">🏥 SmartCare</div>
+
+    <nav class="nav-links">
+
+        <a href="{{ url_for('home') }}" data-i18n="home">
+            Home
+        </a>
+
+        <a href="{{ url_for('doctor_info') }}" data-i18n="doctors">
+            Doctors
+        </a>
+
+        <button class="language-switch"
+                onclick="toggleLanguage()"
+                id="languageButton">
+            తెలుగు
+        </button>
+
+    </nav>
+
 </header>
 
-<h2>Live OP Status</h2>
+<section class="hero">
 
-<p>Check current OP availability before visiting the hospital.</p>
+    <h1 data-i18n="heading">Live OP Status</h1>
 
-<div class="container">
+    <p data-i18n="description">
+        Check current OP availability before visiting the hospital.
+    </p>
 
-    {% for doctor in op_status %}
+    <a href="{{ url_for('home') }}"
+       class="home-button"
+       data-i18n="homeButton">
+        🏠 Back to Home
+    </a>
 
-    <div class="card">
+</section>
 
-        <h3>{{ doctor.doctor_name }}</h3>
+<main class="main-container">
 
-        {% if doctor.status == "OP Running" %}
+    <div class="section-heading">
 
-            <p class="running">{{ doctor.status }}</p>
+        <h2 data-i18n="sectionTitle">
+            Outpatient Department Dashboard
+        </h2>
 
-        {% elif doctor.status == "OP Not Started" %}
+        <p data-i18n="sectionDescription">
+            Check doctor-wise OP availability and patient waiting information.
+        </p>
 
-            <p class="not-started">{{ doctor.status }}</p>
-
-        {% else %}
-
-            <p class="completed">{{ doctor.status }}</p>
-
-        {% endif %}
-
-        <p>Patients Waiting: {{ doctor.waiting }}</p>
-
-        <p>Remaining Slots: {{ doctor.remaining }}</p>
+        <div class="live-indicator">
+            <span class="live-dot"></span>
+            <span data-i18n="live">LIVE STATUS</span>
+        </div>
 
     </div>
 
-    {% endfor %}
+    <div class="op-grid">
 
-</div>
+        {% for doctor in op_status %}
 
-<a href="{{ url_for('doctor_info') }}" class="doctor-link">
-    👨‍⚕️ Doctor Information
-</a>
+        <article class="op-card">
+
+            <div class="doctor-icon">👨‍⚕️</div>
+
+            <h3>{{ doctor.doctor_name }}</h3>
+
+            {% if doctor.status == "OP Running" %}
+
+                <span class="status-badge"
+                      data-i18n="running">
+                    OP Running
+                </span>
+
+            {% elif doctor.status == "OP Not Started" %}
+
+                <span class="status-badge status-not-started"
+                      data-i18n="notStarted">
+                    OP Not Started
+                </span>
+
+            {% else %}
+
+                <span class="status-badge status-completed"
+                      data-i18n="completed">
+                    OP Completed
+                </span>
+
+            {% endif %}
+
+            <div class="stat-row">
+
+                <span data-i18n="waiting">
+                    Patients Waiting
+                </span>
+
+                <span class="stat-value">
+                    {{ doctor.waiting }}
+                </span>
+
+            </div>
+
+            <div class="stat-row">
+
+                <span data-i18n="remaining">
+                    Remaining OP Slots
+                </span>
+
+                <span class="stat-value">
+                    {{ doctor.remaining }}
+                </span>
+
+            </div>
+
+        </article>
+
+        {% else %}
+
+        <div class="empty-message" data-i18n="noData">
+            No OP status information is currently available.
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    <p class="refresh-note" data-i18n="refresh">
+        Information automatically refreshes every 30 seconds.
+    </p>
+
+    <a href="{{ url_for('doctor_info') }}"
+       class="doctor-link"
+       data-i18n="doctorLink">
+        👨‍⚕️ View Doctor Information
+    </a>
+
+</main>
+
+<footer>
+
+    <p data-i18n="footer">
+        © 2026 SmartCare | Hospital Assistance System
+    </p>
+
+</footer>
+
+<script>
+
+    const translations = {
+
+        en: {
+            home: "Home",
+            doctors: "Doctors",
+            heading: "Live OP Status",
+            description: "Check current OP availability before visiting the hospital.",
+            homeButton: "🏠 Back to Home",
+            sectionTitle: "Outpatient Department Dashboard",
+            sectionDescription: "Check doctor-wise OP availability and patient waiting information.",
+            live: "LIVE STATUS",
+            running: "OP Running",
+            notStarted: "OP Not Started",
+            completed: "OP Completed",
+            waiting: "Patients Waiting",
+            remaining: "Remaining OP Slots",
+            noData: "No OP status information is currently available.",
+            refresh: "Information automatically refreshes every 30 seconds.",
+            doctorLink: "👨‍⚕️ View Doctor Information",
+            footer: "© 2026 SmartCare | Hospital Assistance System"
+        },
+
+        te: {
+            home: "హోమ్",
+            doctors: "వైద్యులు",
+            heading: "ప్రస్తుత OP స్థితి",
+            description: "ఆసుపత్రికి వెళ్లే ముందు OP అందుబాటును తెలుసుకోండి.",
+            homeButton: "🏠 హోమ్‌కు తిరిగి వెళ్లండి",
+            sectionTitle: "బహిరంగ రోగుల విభాగం డాష్‌బోర్డ్",
+            sectionDescription: "వైద్యుల OP స్థితి మరియు వేచి ఉన్న రోగుల వివరాలను తెలుసుకోండి.",
+            live: "ప్రత్యక్ష స్థితి",
+            running: "OP కొనసాగుతోంది",
+            notStarted: "OP ఇంకా ప్రారంభం కాలేదు",
+            completed: "OP పూర్తయింది",
+            waiting: "వేచి ఉన్న రోగులు",
+            remaining: "మిగిలిన OP స్లాట్లు",
+            noData: "ప్రస్తుతం OP సమాచారం అందుబాటులో లేదు.",
+            refresh: "సమాచారం ప్రతి 30 సెకన్లకు ఆటోమేటిక్‌గా నవీకరించబడుతుంది.",
+            doctorLink: "👨‍⚕️ వైద్యుల సమాచారాన్ని చూడండి",
+            footer: "© 2026 SmartCare | ఆసుపత్రి సహాయక వ్యవస్థ"
+        }
+
+    };
+
+    let currentLanguage =
+        localStorage.getItem("smartcare_language") || "en";
+
+    function changeLanguage() {
+
+        document.querySelectorAll("[data-i18n]").forEach(element => {
+
+            const key = element.getAttribute("data-i18n");
+
+            if (translations[currentLanguage][key]) {
+                element.textContent =
+                    translations[currentLanguage][key];
+            }
+
+        });
+
+        document.getElementById("languageButton").textContent =
+            currentLanguage === "en" ? "తెలుగు" : "English";
+
+        document.documentElement.lang = currentLanguage;
+
+    }
+
+    function toggleLanguage() {
+
+        currentLanguage =
+            currentLanguage === "en" ? "te" : "en";
+
+        localStorage.setItem(
+            "smartcare_language",
+            currentLanguage
+        );
+
+        changeLanguage();
+
+    }
+
+    changeLanguage();
+
+</script>
 
 </body>
 </html>
