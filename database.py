@@ -32,7 +32,7 @@ def create_database():
             VALUES (?, ?, ?, ?)
         """, doctor)
 
-    # Hospital Bed Availability Table
+    # Bed Availability Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS bed_availability (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,7 +54,7 @@ def create_database():
             VALUES (?, ?, ?)
         """, bed)
 
-    # Staff Login Table
+    # Staff Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS staff (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,6 +82,31 @@ def create_database():
             scanned_text TEXT,
             scan_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
+    """)
+
+    # Doctor Appointments Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS appointments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            patient_id INTEGER NOT NULL,
+            doctor_id INTEGER NOT NULL,
+            doctor_name TEXT NOT NULL,
+            appointment_date TEXT NOT NULL,
+            appointment_time TEXT NOT NULL,
+            status TEXT DEFAULT 'Booked',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # Prevent two active appointments for the same doctor and time
+    cursor.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS unique_active_doctor_slot
+        ON appointments (
+            doctor_id,
+            appointment_date,
+            appointment_time
+        )
+        WHERE status = 'Booked'
     """)
 
     conn.commit()
