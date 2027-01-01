@@ -2914,7 +2914,6 @@ def staff_dashboard():
         today=india_now().date().isoformat()
     )
 
-
 # --------------------------------------------------
 # Staff Logout
 # --------------------------------------------------
@@ -2924,8 +2923,7 @@ def logout():
 
     session.clear()
 
-    return redirect(url_for("staff_login"))
-
+    return redirect(url_for("home"))
 
 # --------------------------------------------------
 # Update OP Details - Staff Only
