@@ -24,26 +24,35 @@
         <a href="#services">Services</a>
         <a href="#emergency">Emergency</a>
         <a href="#about">About</a>
-        <a href="{{ url_for('staff_login') }}">Staff Login</a>
-    </nav>
+{% if session.get('staff') %}
+    <a href="{{ url_for('staff_dashboard') }}">Staff Dashboard</a>
+{% else %}
+    <a href="{{ url_for('staff_login') }}">Staff Login</a>
+{% endif %}    </nav>
 
-    <div class="nav-actions">
+  <div class="nav-actions">
 
-        {% if session.get('patient_id') %}
-            <a href="{{ url_for('patient_logout') }}" class="nav-button">
-                Logout
-            </a>
-        {% else %}
-            <a href="{{ url_for('patient_login') }}" class="nav-button">
-                Patient Login
-            </a>
+    {% if session.get('staff') %}
+        <a href="{{ url_for('logout') }}" class="nav-button">
+            Staff Logout
+        </a>
 
-            <a href="{{ url_for('patient_register') }}" class="nav-button register-button">
-                Register
-            </a>
-        {% endif %}
+    {% elif session.get('patient_id') %}
+        <a href="{{ url_for('patient_logout') }}" class="nav-button">
+            Logout
+        </a>
 
-    </div>
+    {% else %}
+        <a href="{{ url_for('patient_login') }}" class="nav-button">
+            Patient Login
+        </a>
+
+        <a href="{{ url_for('patient_register') }}" class="nav-button register-button">
+            Register
+        </a>
+    {% endif %}
+
+</div>
 
 </header>
 
