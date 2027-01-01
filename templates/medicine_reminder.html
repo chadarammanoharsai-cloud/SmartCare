@@ -1,0 +1,540 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SmartCare - Medicine Reminder</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f8fb;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: 30px auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px #ddd;
+        }
+
+        h1, h2 {
+            text-align: center;
+            color: #087f8c;
+        }
+
+        label {
+            display: block;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin-top: 7px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            margin-top: 20px;
+            background: #087f8c;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #05636d;
+        }
+
+        .timing-box {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-top: 12px;
+            border-radius: 8px;
+            background: #f9fcfd;
+        }
+
+        .timing-box label {
+            margin-top: 0;
+            cursor: pointer;
+        }
+
+        .timing-box input[type="checkbox"] {
+            width: auto;
+            margin-right: 8px;
+        }
+
+        .time-input {
+            display: none;
+            margin-top: 12px;
+        }
+
+        .time-input.active {
+            display: block;
+        }
+
+        .reminder {
+            background: #e8f7f8;
+            padding: 15px;
+            margin-top: 15px;
+            border-radius: 8px;
+            border-left: 5px solid #087f8c;
+        }
+
+        .delete-button {
+            background: #dc3545;
+        }
+
+        .delete-button:hover {
+            background: #b02a37;
+        }
+
+        .message {
+            background: #d4edda;
+            color: #155724;
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 15px;
+        }
+
+        .notification-box {
+            background: #eef8ff;
+            border: 1px solid #b8dce9;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .notification-box button {
+            margin-top: 10px;
+        }
+
+        .status {
+            color: #087f8c;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        .back {
+            display: block;
+            text-align: center;
+            margin-top: 20px;
+            color: #087f8c;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .note {
+            color: #555;
+            font-size: 13px;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>💊 Medicine Reminder</h1>
+
+    <p style="text-align:center;">
+        Set reminders for taking your medicines on time.
+    </p>
+
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Notification Settings -->
+    <div class="notification-box">
+
+        <h2>🔔 Medicine Notifications</h2>
+
+        <p>
+            Enable browser notifications and voice reminders
+            to receive medicine alerts.
+        </p>
+
+        <button type="button" id="enableNotifications">
+            🔔 Enable Notifications & Voice
+        </button>
+
+        <p class="status" id="notificationStatus">
+            Notifications are not enabled yet.
+        </p>
+
+    </div>
+
+    <h2>➕ Add New Reminder</h2>
+
+    <form action="{{ url_for('save_reminder') }}" method="POST">
+
+        <label>Medicine Name</label>
+
+        <input
+            type="text"
+            name="medicine_name"
+            placeholder="Enter medicine name"
+            maxlength="100"
+            required
+        >
+
+        <label>Dosage</label>
+
+        <input
+            type="text"
+            name="dosage"
+            placeholder="Example: 1 tablet"
+            maxlength="100"
+        >
+
+        <h3 style="color:#087f8c; margin-top:25px;">
+            ⏰ Select Medicine Timings
+        </h3>
+
+        <p class="note">
+            Select one or more timings and set a separate time for each.
+        </p>
+
+        <div class="timing-box">
+            <label>
+                <input type="checkbox" name="periods"
+                       value="Before Breakfast"
+                       onchange="toggleTime(this, 'before_breakfast')">
+                🌅 Before Breakfast
+            </label>
+
+            <div class="time-input" id="before_breakfast">
+                <label>Reminder Time</label>
+                <input type="time" name="time_before_breakfast" disabled>
+            </div>
+        </div>
+
+        <div class="timing-box">
+            <label>
+                <input type="checkbox" name="periods"
+                       value="After Breakfast"
+                       onchange="toggleTime(this, 'after_breakfast')">
+                🍳 After Breakfast
+            </label>
+
+            <div class="time-input" id="after_breakfast">
+                <label>Reminder Time</label>
+                <input type="time" name="time_after_breakfast" disabled>
+            </div>
+        </div>
+
+        <div class="timing-box">
+            <label>
+                <input type="checkbox" name="periods"
+                       value="Before Lunch"
+                       onchange="toggleTime(this, 'before_lunch')">
+                ☀️ Before Lunch
+            </label>
+
+            <div class="time-input" id="before_lunch">
+                <label>Reminder Time</label>
+                <input type="time" name="time_before_lunch" disabled>
+            </div>
+        </div>
+
+        <div class="timing-box">
+            <label>
+                <input type="checkbox" name="periods"
+                       value="After Lunch"
+                       onchange="toggleTime(this, 'after_lunch')">
+                🍛 After Lunch
+            </label>
+
+            <div class="time-input" id="after_lunch">
+                <label>Reminder Time</label>
+                <input type="time" name="time_after_lunch" disabled>
+            </div>
+        </div>
+
+        <div class="timing-box">
+            <label>
+                <input type="checkbox" name="periods"
+                       value="Before Dinner"
+                       onchange="toggleTime(this, 'before_dinner')">
+                🌆 Before Dinner
+            </label>
+
+            <div class="time-input" id="before_dinner">
+                <label>Reminder Time</label>
+                <input type="time" name="time_before_dinner" disabled>
+            </div>
+        </div>
+
+        <div class="timing-box">
+            <label>
+                <input type="checkbox" name="periods"
+                       value="After Dinner"
+                       onchange="toggleTime(this, 'after_dinner')">
+                🌙 After Dinner
+            </label>
+
+            <div class="time-input" id="after_dinner">
+                <label>Reminder Time</label>
+                <input type="time" name="time_after_dinner" disabled>
+            </div>
+        </div>
+
+        <button type="submit">
+            💾 Save Medicine Reminders
+        </button>
+
+    </form>
+
+    <hr style="margin:30px 0;">
+
+    <h2>📋 My Medicine Reminders</h2>
+
+    {% if reminders %}
+
+        {% for reminder in reminders %}
+
+            <div class="reminder"
+                 data-reminder-id="{{ reminder.id }}"
+                 data-medicine="{{ reminder.medicine_name }}"
+                 data-dosage="{{ reminder.dosage or 'Not specified' }}"
+                 data-period="{{ reminder.period }}"
+                 data-time="{{ reminder.reminder_time }}">
+
+                <h3>💊 {{ reminder.medicine_name }}</h3>
+
+                <p>
+                    <strong>Dosage:</strong>
+                    {{ reminder.dosage or "Not specified" }}
+                </p>
+
+                <p>
+                    <strong>Timing:</strong>
+                    {{ reminder.period }}
+                </p>
+
+                <p>
+                    <strong>Reminder Time:</strong>
+                    {{ reminder.reminder_time }}
+                </p>
+
+                <form
+                    action="{{ url_for('delete_reminder', reminder_id=reminder.id) }}"
+                    method="POST"
+                    onsubmit="return confirm('Delete this reminder?');">
+
+                    <button type="submit" class="delete-button">
+                        🗑️ Delete Reminder
+                    </button>
+
+                </form>
+
+            </div>
+
+        {% endfor %}
+
+    {% else %}
+
+        <p style="text-align:center;">
+            No medicine reminders added yet.
+        </p>
+
+    {% endif %}
+
+    <a href="{{ url_for('home') }}" class="back">
+        ← Back to Home
+    </a>
+
+</div>
+
+<script>
+
+    function toggleTime(checkbox, containerId) {
+
+        const container = document.getElementById(containerId);
+
+        const timeInput = container.querySelector(
+            'input[type="time"]'
+        );
+
+        if (checkbox.checked) {
+            container.classList.add("active");
+            timeInput.disabled = false;
+            timeInput.required = true;
+        } else {
+            container.classList.remove("active");
+            timeInput.disabled = true;
+            timeInput.required = false;
+            timeInput.value = "";
+        }
+    }
+
+
+    // Browser Notification Permission
+
+    const enableButton = document.getElementById(
+        "enableNotifications"
+    );
+
+    const statusText = document.getElementById(
+        "notificationStatus"
+    );
+
+    enableButton.addEventListener("click", async function () {
+
+        if (!("Notification" in window)) {
+            statusText.textContent =
+                "Your browser does not support notifications.";
+            return;
+        }
+
+        const permission = await Notification.requestPermission();
+
+        if (permission === "granted") {
+
+            statusText.textContent =
+                "Notifications enabled! Voice reminders are ready.";
+
+            enableButton.textContent = "✅ Notifications Enabled";
+
+            // Test voice after the user's click
+            speakMessage(
+                "SmartCare medicine reminder is enabled."
+            );
+
+            new Notification("SmartCare", {
+                body: "Medicine notifications enabled successfully!"
+            });
+
+        } else {
+
+            statusText.textContent =
+                "Notification permission was not granted. Please enable it in browser settings.";
+
+        }
+
+    });
+
+
+    // Voice Reminder
+
+    function speakMessage(message) {
+
+        if (!("speechSynthesis" in window)) {
+            return;
+        }
+
+        const speech = new SpeechSynthesisUtterance(message);
+
+        speech.lang = "en-IN";
+        speech.rate = 0.9;
+        speech.pitch = 1;
+
+        window.speechSynthesis.speak(speech);
+    }
+
+
+    // Check Medicine Reminder Time
+
+    function checkMedicineReminders() {
+
+        if (!("Notification" in window)) {
+            return;
+        }
+
+        if (Notification.permission !== "granted") {
+            return;
+        }
+
+        const now = new Date();
+
+        const currentTime =
+            String(now.getHours()).padStart(2, "0") + ":" +
+            String(now.getMinutes()).padStart(2, "0");
+
+        const today =
+            now.getFullYear() + "-" +
+            String(now.getMonth() + 1).padStart(2, "0") + "-" +
+            String(now.getDate()).padStart(2, "0");
+
+        const reminders = document.querySelectorAll(
+            ".reminder[data-reminder-id]"
+        );
+
+        reminders.forEach(function (reminder) {
+
+            const medicine = reminder.dataset.medicine;
+            const dosage = reminder.dataset.dosage;
+            const period = reminder.dataset.period;
+            const reminderTime = reminder.dataset.time;
+
+            const savedTime = reminderTime.substring(0, 5);
+
+            if (savedTime !== currentTime) {
+                return;
+            }
+
+            const patientId = "{{ session.get('patient_id') }}";
+
+            const reminderKey =
+                "smartcare_" + patientId + "_" +
+                reminder.dataset.reminderId + "_" +
+                today + "_" + savedTime;
+
+            // Prevent duplicate alerts for the same reminder
+            if (sessionStorage.getItem(reminderKey)) {
+                return;
+            }
+
+            sessionStorage.setItem(reminderKey, "sent");
+
+            const message =
+                "It is time to take " + medicine +
+                ". Dosage: " + dosage +
+                ". Timing: " + period + ".";
+
+            new Notification("💊 SmartCare Medicine Reminder", {
+                body: message
+            });
+
+            speakMessage(
+                "Please take your medicine. " +
+                medicine + ". " + dosage
+            );
+
+        });
+
+    }
+
+
+    // Check every 15 seconds while this page is open
+
+    checkMedicineReminders();
+
+    setInterval(checkMedicineReminders, 15000);
+
+</script>
+
+</body>
+</html>

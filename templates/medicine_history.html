@@ -1,0 +1,361 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartCare - Medicine History</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f8fb;
+            margin: 0;
+            padding: 20px;
+            color: #263238;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: auto;
+        }
+
+        header {
+            background: #087f8c;
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .language-btn {
+            background: white;
+            color: #087f8c;
+            border: none;
+            padding: 9px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        a {
+            color: #087f8c;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .search-box {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 14px;
+            margin: 20px 0;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+
+        .medicine-card {
+            background: white;
+            padding: 18px;
+            margin: 15px 0;
+            border-radius: 10px;
+            box-shadow: 0 2px 7px rgba(0,0,0,0.08);
+        }
+
+        .medicine-card h3 {
+            color: #087f8c;
+            margin-top: 0;
+        }
+
+        .medicine-card p {
+            line-height: 1.6;
+        }
+
+        .count {
+            font-weight: bold;
+            color: #087f8c;
+        }
+
+        .delete-btn {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        .delete-btn:hover {
+            background: #b02a37;
+        }
+
+        .no-results {
+            display: none;
+            text-align: center;
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .message {
+            background: #d1e7dd;
+            color: #0f5132;
+            padding: 12px;
+            border-radius: 6px;
+            margin: 15px 0;
+        }
+
+        .safety {
+            background: #fff3cd;
+            padding: 15px;
+            border-left: 5px solid #e0a800;
+            border-radius: 5px;
+            margin-top: 25px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <header>
+        <h1>🏥 SmartCare</h1>
+        <h2 data-i18n="historyTitle">📋 Medicine History</h2>
+
+        <button class="language-btn" onclick="toggleLanguage()" id="languageBtn">
+            తెలుగు
+        </button>
+    </header>
+
+    <p>
+        <a href="{{ url_for('medicine_scanner') }}" data-i18n="back">
+            ← Back to Medicine Scanner
+        </a>
+    </p>
+
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <h2 data-i18n="previousTitle">Previously Scanned Medicines</h2>
+
+    <input
+        type="text"
+        id="searchMedicine"
+        class="search-box"
+        data-placeholder-en="🔍 Search medicine name, generic name or manufacturer..."
+        data-placeholder-te="🔍 మందు పేరు, జనరిక్ పేరు లేదా తయారీదారుని వెతకండి..."
+        placeholder="🔍 Search medicine name, generic name or manufacturer..."
+        oninput="searchHistory()"
+    >
+
+    <p class="count" id="count"></p>
+
+    <div id="medicineList">
+
+        {% for medicine in medicines %}
+
+        <div class="medicine-card">
+
+            <h3>💊 {{ medicine.medicine_name }}</h3>
+
+            <p>
+                <strong data-i18n="generic">Generic Name:</strong>
+                {{ medicine.generic_name or 'Not identified' }}
+            </p>
+
+            <p>
+                <strong data-i18n="strength">Strength:</strong>
+                {{ medicine.strength or 'Not identified' }}
+            </p>
+
+            <p>
+                <strong data-i18n="manufacturer">Manufacturer:</strong>
+                {{ medicine.manufacturer or 'Not identified' }}
+            </p>
+
+            <p>
+                <strong data-i18n="scannedDate">Scanned Date:</strong>
+                {{ medicine.scan_date }}
+            </p>
+
+            <p data-i18n="previousReference">
+                <strong>Previous Scan Reference</strong>
+            </p>
+
+            <form
+                method="POST"
+                action="{{ url_for('delete_medicine', medicine_id=medicine.id) }}"
+                onsubmit="return confirmDelete();"
+            >
+                <button type="submit" class="delete-btn" data-i18n="delete">
+                    🗑️ Delete
+                </button>
+            </form>
+
+        </div>
+
+        {% else %}
+
+        <p data-i18n="emptyHistory">No medicine history available.</p>
+
+        {% endfor %}
+
+    </div>
+
+    <p class="no-results" id="noResults" data-i18n="noResults">
+        No matching medicine found.
+    </p>
+
+    <div class="safety">
+        <strong data-i18n="safetyTitle">⚠️ Safety Note:</strong>
+        <span data-i18n="safetyText">
+            Previous scan records do not confirm the identity of a loose or cut
+            tablet. Verify it with a pharmacist before use.
+        </span>
+    </div>
+
+</div>
+
+<script>
+
+const translations = {
+
+    en: {
+        historyTitle: "📋 Medicine History",
+        back: "← Back to Medicine Scanner",
+        previousTitle: "Previously Scanned Medicines",
+        generic: "Generic Name:",
+        strength: "Strength:",
+        manufacturer: "Manufacturer:",
+        scannedDate: "Scanned Date:",
+        previousReference: "Previous Scan Reference",
+        delete: "🗑️ Delete",
+        emptyHistory: "No medicine history available.",
+        noResults: "No matching medicine found.",
+        safetyTitle: "⚠️ Safety Note:",
+        safetyText: "Previous scan records do not confirm the identity of a loose or cut tablet. Verify it with a pharmacist before use.",
+        searchPlaceholder: "🔍 Search medicine name, generic name or manufacturer...",
+        total: "Total Medicines Found: ",
+        confirmDelete: "Are you sure you want to delete this medicine record?",
+        language: "తెలుగు"
+    },
+
+    te: {
+        historyTitle: "📋 మందుల చరిత్ర",
+        back: "← మెడిసిన్ స్కానర్‌కు తిరిగి వెళ్ళండి",
+        previousTitle: "గతంలో స్కాన్ చేసిన మందులు",
+        generic: "జనరిక్ పేరు:",
+        strength: "మోతాదు:",
+        manufacturer: "తయారీదారు:",
+        scannedDate: "స్కాన్ చేసిన తేదీ:",
+        previousReference: "గత స్కాన్ వివరాలు",
+        delete: "🗑️ తొలగించు",
+        emptyHistory: "మందుల చరిత్ర అందుబాటులో లేదు.",
+        noResults: "సరిపోలిన మందులు కనుగొనబడలేదు.",
+        safetyTitle: "⚠️ భద్రతా సూచన:",
+        safetyText: "గతంలో స్కాన్ చేసిన వివరాలు ఆధారంగా విడిగా ఉన్న లేదా కట్ చేసిన మాత్రను ఖచ్చితంగా గుర్తించలేము. ఉపయోగించే ముందు ఫార్మసిస్ట్‌ను సంప్రదించండి.",
+        searchPlaceholder: "🔍 మందు పేరు, జనరిక్ పేరు లేదా తయారీదారుని వెతకండి...",
+        total: "కనుగొనబడిన మొత్తం మందులు: ",
+        confirmDelete: "ఈ మందు రికార్డును తొలగించాలనుకుంటున్నారా?",
+        language: "English"
+    }
+
+};
+
+let currentLanguage =
+    localStorage.getItem("smartcare_language") || "en";
+
+function applyLanguage() {
+
+    const t = translations[currentLanguage];
+
+    document.querySelectorAll("[data-i18n]").forEach(element => {
+
+        const key = element.getAttribute("data-i18n");
+
+        if (t[key] !== undefined) {
+            element.innerText = t[key];
+        }
+
+    });
+
+    const searchBox = document.getElementById("searchMedicine");
+
+    searchBox.placeholder = t.searchPlaceholder;
+
+    document.getElementById("languageBtn").innerText = t.language;
+
+    document.documentElement.lang =
+        currentLanguage === "te" ? "te" : "en";
+
+    searchHistory();
+
+}
+
+function toggleLanguage() {
+
+    currentLanguage =
+        currentLanguage === "en" ? "te" : "en";
+
+    localStorage.setItem("smartcare_language", currentLanguage);
+
+    applyLanguage();
+
+}
+
+function confirmDelete() {
+
+    return confirm(
+        translations[currentLanguage].confirmDelete
+    );
+
+}
+
+function searchHistory() {
+
+    const searchInput = document
+        .getElementById("searchMedicine")
+        .value.toLowerCase()
+        .trim();
+
+    const medicines = document.querySelectorAll(".medicine-card");
+
+    let visibleCount = 0;
+
+    medicines.forEach(function(card) {
+
+        const medicineDetails = card.innerText.toLowerCase();
+
+        if (medicineDetails.includes(searchInput)) {
+            card.style.display = "block";
+            visibleCount++;
+        } else {
+            card.style.display = "none";
+        }
+
+    });
+
+    document.getElementById("count").innerText =
+        translations[currentLanguage].total + visibleCount;
+
+    document.getElementById("noResults").style.display =
+        visibleCount === 0 ? "block" : "none";
+
+}
+
+applyLanguage();
+
+</script>
+
+</body>
+</html>

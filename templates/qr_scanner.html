@@ -1,0 +1,407 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartCare - QR Scanner</title>
+
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f8fb;
+            margin: 0;
+            padding: 20px;
+            color: #263238;
+        }
+
+        .container {
+            max-width: 650px;
+            margin: auto;
+        }
+
+        header {
+            background: #087f8c;
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .language-btn {
+            background: white;
+            color: #087f8c;
+            border: none;
+            padding: 9px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .scanner-box {
+            background: white;
+            padding: 20px;
+            margin-top: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 7px rgba(0,0,0,0.08);
+        }
+
+        #reader {
+            width: 100%;
+            margin-top: 15px;
+        }
+
+        button {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 15px;
+            margin: 8px 4px;
+        }
+
+        .start-btn {
+            background: #087f8c;
+            color: white;
+        }
+
+        .stop-btn {
+            background: #dc3545;
+            color: white;
+        }
+
+        .result {
+            margin-top: 18px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+            line-height: 1.6;
+            overflow-wrap: anywhere;
+        }
+
+        .success {
+            display: block;
+            background: #d1e7dd;
+            color: #0f5132;
+        }
+
+        .error {
+            display: block;
+            background: #f8d7da;
+            color: #842029;
+        }
+
+        .info {
+            display: block;
+            background: #cff4fc;
+            color: #055160;
+        }
+
+        .home-link {
+            display: inline-block;
+            margin-top: 20px;
+            color: #087f8c;
+            font-weight: bold;
+            text-decoration: none;
+        }
+
+        .note {
+            background: #fff3cd;
+            padding: 12px;
+            border-left: 5px solid #e0a800;
+            border-radius: 5px;
+            margin-top: 18px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <header>
+        <h1>🏥 SmartCare</h1>
+        <h2 data-i18n="title">📷 Hospital QR Scanner</h2>
+
+        <button class="language-btn"
+                onclick="toggleLanguage()"
+                id="languageBtn">
+            తెలుగు
+        </button>
+    </header>
+
+    <div class="scanner-box">
+
+        <h3 data-i18n="heading">Scan SmartCare Hospital QR Code</h3>
+
+        <p data-i18n="description">
+            Allow camera permission and scan the hospital QR code.
+        </p>
+
+        <button class="start-btn"
+                onclick="startScanner()"
+                data-i18n="start">
+            📷 Start Scanner
+        </button>
+
+        <button class="stop-btn"
+                onclick="stopScanner()"
+                data-i18n="stop">
+            Stop Scanner
+        </button>
+
+        <div id="reader"></div>
+
+        <div id="result" class="result"></div>
+
+        <div class="note">
+            <strong data-i18n="noteTitle">⚠️ Note:</strong>
+            <span data-i18n="noteText">
+                Only valid SmartCare hospital QR codes will be accepted.
+            </span>
+        </div>
+
+    </div>
+
+    <a href="{{ url_for('home') }}"
+       class="home-link"
+       data-i18n="home">
+        ← Back to Home
+    </a>
+
+</div>
+
+<script>
+
+const translations = {
+
+    en: {
+        title: "📷 Hospital QR Scanner",
+        heading: "Scan SmartCare Hospital QR Code",
+        description: "Allow camera permission and scan the hospital QR code.",
+        start: "📷 Start Scanner",
+        stop: "Stop Scanner",
+        noteTitle: "⚠️ Note:",
+        noteText: "Only valid SmartCare hospital QR codes will be accepted.",
+        home: "← Back to Home",
+        permission: "Please allow camera permission.",
+        cameraError: "Unable to access camera. Check camera permission and use HTTPS or localhost.",
+        scanning: "Scanner started. Point your camera at a QR code.",
+        valid: "✅ Valid SmartCare Hospital QR Code!",
+        invalid: "❌ Invalid QR Code. Please scan a valid SmartCare QR code.",
+        checking: "Checking QR code...",
+        stopped: "Scanner stopped.",
+        language: "తెలుగు"
+    },
+
+    te: {
+        title: "📷 ఆసుపత్రి QR స్కానర్",
+        heading: "SmartCare ఆసుపత్రి QR కోడ్ స్కాన్ చేయండి",
+        description: "కెమెరా అనుమతి ఇచ్చి ఆసుపత్రి QR కోడ్‌ను స్కాన్ చేయండి.",
+        start: "📷 స్కానర్ ప్రారంభించండి",
+        stop: "స్కానర్ ఆపండి",
+        noteTitle: "⚠️ గమనిక:",
+        noteText: "సరైన SmartCare ఆసుపత్రి QR కోడ్‌లు మాత్రమే అంగీకరించబడతాయి.",
+        home: "← హోమ్‌కు తిరిగి వెళ్ళండి",
+        permission: "దయచేసి కెమెరా అనుమతి ఇవ్వండి.",
+        cameraError: "కెమెరాను ఉపయోగించలేకపోయాం. కెమెరా అనుమతి మరియు HTTPS లేదా localhost తనిఖీ చేయండి.",
+        scanning: "స్కానర్ ప్రారంభమైంది. QR కోడ్ వైపు కెమెరాను చూపించండి.",
+        valid: "✅ సరైన SmartCare ఆసుపత్రి QR కోడ్!",
+        invalid: "❌ తప్పు QR కోడ్. సరైన SmartCare QR కోడ్‌ను స్కాన్ చేయండి.",
+        checking: "QR కోడ్ తనిఖీ చేస్తోంది...",
+        stopped: "స్కానర్ ఆపబడింది.",
+        language: "English"
+    }
+
+};
+
+let currentLanguage =
+    localStorage.getItem("smartcare_language") || "en";
+
+let html5QrCode = null;
+let scannerRunning = false;
+let processingQR = false;
+
+function applyLanguage() {
+
+    const t = translations[currentLanguage];
+
+    document.querySelectorAll("[data-i18n]").forEach(element => {
+
+        const key = element.getAttribute("data-i18n");
+
+        if (t[key]) {
+            element.innerText = t[key];
+        }
+
+    });
+
+    document.getElementById("languageBtn").innerText =
+        t.language;
+
+    document.documentElement.lang =
+        currentLanguage === "te" ? "te" : "en";
+}
+
+function toggleLanguage() {
+
+    currentLanguage =
+        currentLanguage === "en" ? "te" : "en";
+
+    localStorage.setItem("smartcare_language", currentLanguage);
+
+    applyLanguage();
+}
+
+function showResult(message, type) {
+
+    const result = document.getElementById("result");
+
+    result.className = "result " + type;
+    result.innerText = message;
+}
+
+async function startScanner() {
+
+    if (scannerRunning) {
+        return;
+    }
+
+    if (!window.isSecureContext) {
+        showResult(translations[currentLanguage].cameraError, "error");
+        return;
+    }
+
+    if (typeof Html5Qrcode === "undefined") {
+        showResult(
+            "QR scanner library could not load. Check your internet connection.",
+            "error"
+        );
+        return;
+    }
+
+    html5QrCode = new Html5Qrcode("reader");
+
+    try {
+
+        await html5QrCode.start(
+            { facingMode: "environment" },
+            {
+                fps: 10,
+                qrbox: {
+                    width: 250,
+                    height: 250
+                }
+            },
+            onScanSuccess,
+            () => {}
+        );
+
+        scannerRunning = true;
+
+        showResult(
+            translations[currentLanguage].scanning,
+            "info"
+        );
+
+    } catch (error) {
+
+        scannerRunning = false;
+
+        showResult(
+            translations[currentLanguage].cameraError,
+            "error"
+        );
+
+    }
+}
+
+async function onScanSuccess(decodedText) {
+
+    if (processingQR) {
+        return;
+    }
+
+    processingQR = true;
+
+    showResult(
+        translations[currentLanguage].checking,
+        "info"
+    );
+
+    await stopScanner();
+
+    try {
+
+        const response = await fetch(
+            "{{ url_for('validate_hospital_qr') }}",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    qr_code: decodedText
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (response.ok && data.success) {
+
+            showResult(
+                translations[currentLanguage].valid,
+                "success"
+            );
+
+            setTimeout(() => {
+                window.location.href = data.redirect_url;
+            }, 1800);
+
+        } else {
+
+            showResult(
+                translations[currentLanguage].invalid,
+                "error"
+            );
+
+            processingQR = false;
+        }
+
+    } catch (error) {
+
+        showResult(
+            "Unable to validate QR code. Please try again.",
+            "error"
+        );
+
+        processingQR = false;
+    }
+}
+
+async function stopScanner() {
+
+    if (html5QrCode && scannerRunning) {
+
+        try {
+            await html5QrCode.stop();
+            html5QrCode.clear();
+        } catch (error) {
+            console.log("Scanner stop error:", error);
+        }
+
+    }
+
+    scannerRunning = false;
+}
+
+applyLanguage();
+
+</script>
+
+</body>
+</html>
