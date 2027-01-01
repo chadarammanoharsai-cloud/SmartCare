@@ -5,15 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SmartCare | Smart Hospital Assistance</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
-
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
 <body>
 
-<!-- NAVIGATION -->
 <header class="navbar">
 
     <a href="#home" class="brand">
@@ -33,15 +29,26 @@
     </nav>
 
     <div class="nav-actions">
-        <a href="{{ url_for('staff_login') }}" class="nav-button">
-            Staff Login
-        </a>
+
+        {% if session.get('patient_id') %}
+            <a href="{{ url_for('patient_logout') }}" class="nav-button">
+                Logout
+            </a>
+        {% else %}
+            <a href="{{ url_for('patient_login') }}" class="nav-button">
+                Patient Login
+            </a>
+
+            <a href="{{ url_for('patient_register') }}" class="nav-button register-button">
+                Register
+            </a>
+        {% endif %}
+
     </div>
 
 </header>
 
 
-<!-- HERO SECTION -->
 <section class="hero" id="home">
 
     <div class="hero-overlay"></div>
@@ -65,9 +72,8 @@
                 Explore Services
             </a>
 
-            <a href="{{ url_for('doctor_info') }}"
-               class="secondary-button">
-                Find Doctors
+            <a href="{{ url_for('patient_login') }}" class="secondary-button">
+                Patient Login
             </a>
         </div>
 
@@ -90,7 +96,6 @@
 </section>
 
 
-<!-- QUICK LINKS -->
 <section class="quick-strip">
 
     <a href="{{ url_for('doctor_info') }}" class="quick-item">
@@ -123,7 +128,24 @@
 </section>
 
 
-<!-- SERVICES -->
+{% if session.get('patient_id') %}
+<section class="patient-dashboard">
+    <div class="dashboard-heading">
+        <span class="section-tag">YOUR PERSONAL SPACE</span>
+        <h2>Patient Dashboard</h2>
+        <p>Welcome to your personal health dashboard.</p>
+    </div>
+
+    <div class="dashboard-links">
+        <a href="{{ url_for('medicine_scanner') }}">💊 Medicine Scanner →</a>
+        <a href="{{ url_for('medicine_reminder') }}">⏰ Medicine Reminders →</a>
+        <a href="{{ url_for('medicine_history') }}">📋 Medicine History →</a>
+        <a href="{{ url_for('doctor_info') }}">👨‍⚕️ Find Doctors →</a>
+    </div>
+</section>
+{% endif %}
+
+
 <section class="services-section" id="services">
 
     <div class="section-heading">
@@ -174,32 +196,41 @@
             </div>
         </a>
 
-        <div class="service-card">
+        <a href="{{ url_for('medicine_reminder') }}" class="service-card">
             <span class="service-icon">⏰</span>
             <div>
                 <small>MEDICINE ASSISTANCE</small>
                 <h3>Medicine Reminder</h3>
                 <p>Set reminders to help remember medicine timings.</p>
-                <b>Patient Login Required</b>
+                <b>Set Reminder →</b>
             </div>
-        </div>
+        </a>
 
-        <div class="service-card">
+        <a href="{{ url_for('medicine_history') }}" class="service-card">
+            <span class="service-icon">📋</span>
+            <div>
+                <small>PERSONAL RECORDS</small>
+                <h3>Medicine History</h3>
+                <p>View your saved medicine records.</p>
+                <b>View History →</b>
+            </div>
+        </a>
+
+        <a href="{{ url_for('qr_scanner') }}" class="service-card">
             <span class="service-icon">📱</span>
             <div>
                 <small>QUICK ACCESS</small>
                 <h3>QR Scanner</h3>
                 <p>Access hospital information using QR codes.</p>
-                <b>QR Access</b>
+                <b>Open QR Scanner →</b>
             </div>
-        </div>
+        </a>
 
     </div>
 
 </section>
 
 
-<!-- EMERGENCY -->
 <section class="emergency-section" id="emergency">
 
     <div class="emergency-heading">
@@ -233,16 +264,26 @@
             <a href="tel:112" class="call-button">Call Now</a>
         </div>
 
+        <div class="emergency-card">
+            <span>🏥</span>
+            <div>
+                <h3>Hospital Contact</h3>
+                <strong>7075082697</strong>
+                <p>SmartCare test contact number</p>
+            </div>
+            <a href="tel:7075082697" class="call-button">Call Hospital</a>
+        </div>
+
     </div>
 
     <p class="emergency-note">
-        For medical emergencies, contact the appropriate emergency service.
+        Use emergency numbers only for genuine emergencies.
+        The hospital contact displayed is a test number, not an official hospital helpline.
     </p>
 
 </section>
 
 
-<!-- FOOTER -->
 <footer class="footer" id="about">
 
     <div class="footer-brand">
@@ -251,7 +292,6 @@
     </div>
 
     <p>© 2027 SmartCare | Smart Hospital Assistance System</p>
-
     <p>Designed to make healthcare information accessible.</p>
 
 </footer>
