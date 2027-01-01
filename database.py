@@ -8,7 +8,9 @@ def create_database():
     conn = sqlite3.connect("smartcare.db")
     cursor = conn.cursor()
 
-    # OP Status Table
+    # ---------------------------------
+    # 1. OP Status Table
+    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS op_status (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -32,7 +34,10 @@ def create_database():
             VALUES (?, ?, ?, ?)
         """, doctor)
 
-    # Bed Availability Table
+    # ---------------------------------
+    # 2. Bed Availability Table
+    # Preserve existing column names
+    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS bed_availability (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,7 +59,9 @@ def create_database():
             VALUES (?, ?, ?)
         """, bed)
 
-    # Staff Table
+    # ---------------------------------
+    # 3. Staff Table
+    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS staff (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,50 +70,84 @@ def create_database():
         )
     """)
 
-    username = "staff"
-    password = generate_password_hash("SmartCare@123")
+    cursor.execute(
+        "SELECT id FROM staff WHERE username = ?",
+        ("staff",)
+    )
 
-    cursor.execute("""
-        INSERT OR IGNORE INTO staff (username, password)
-        VALUES (?, ?)
-    """, (username, password))
+    if cursor.fetchone() is None:
+        cursor.execute("""
+            INSERT INTO staff (username, password)
+            VALUES (?, ?)
+        """, (
+            "staff",
+            generate_password_hash("SmartCare@123")
+        ))
 
-    # Medicine History Table
+    # ---------------------------------
+    # 4. Medicine History Table
+    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS medicine_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            medicine_name TEXT NOT NULL,
+            medicine_name TEXT,
             generic_name TEXT,
             strength TEXT,
             manufacturer TEXT,
             scanned_text TEXT,
-            scan_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            scan_date TEXT
         )
     """)
 
-    # Doctor Appointments Table
+    # ---------------------------------
+    # 5. Appointments Table
+    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS appointments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
-            doctor_id INTEGER NOT NULL,
-            doctor_name TEXT NOT NULL,
-            appointment_date TEXT NOT NULL,
-            appointment_time TEXT NOT NULL,
+            patient_id INTEGER,
+            doctor_id INTEGER,
+            doctor_name TEXT,
+            appointment_date TEXT,
+            appointment_time TEXT,
             status TEXT DEFAULT 'Booked',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT
         )
     """)
 
-    # Prevent two active appointments for the same doctor and time
     cursor.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS unique_active_doctor_slot
+        CREATE UNIQUE INDEX IF NOT EXISTS
+        unique_active_doctor_appointment
         ON appointments (
             doctor_id,
             appointment_date,
             appointment_time
         )
         WHERE status = 'Booked'
+    """)
+
+    # ---------------------------------
+    # 6. OP Slot Allocation Table
+    # ---------------------------------
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS op_slot_allocations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_id INTEGER NOT NULL,
+            doctor_name TEXT NOT NULL,
+            allocation_date TEXT NOT NULL,
+            total_slots INTEGER NOT NULL,
+            offline_slots INTEGER NOT NULL,
+            online_slots INTEGER NOT NULL,
+            release_time TEXT NOT NULL DEFAULT '08:00',
+            released INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE (doctor_id, allocation_date),
+            CHECK (total_slots >= 0),
+            CHECK (offline_slots >= 0),
+            CHECK (online_slots >= 0),
+            CHECK (total_slots = offline_slots + online_slots)
+        )
     """)
 
     conn.commit()
