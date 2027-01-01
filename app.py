@@ -31,6 +31,9 @@ from database import create_database
 
 
 app = Flask(__name__)
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+print("SMARTCARE TEMPLATE FOLDER:", app.template_folder)
+print("SMARTCARE APP LOCATION:", app.root_path)
 
 app.secret_key = os.environ.get(
     "SECRET_KEY",
@@ -968,6 +971,7 @@ def get_available_appointment_slots(
 
 @app.route("/")
 def home():
+    print("TEMPLATE FILE:", app.jinja_env.get_template("index.html").filename)
     return render_template("index.html")
 
 
