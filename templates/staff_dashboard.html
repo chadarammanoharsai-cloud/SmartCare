@@ -1,60 +1,221 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>SmartCare - Staff Dashboard</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Arial, sans-serif;
-            background: #f4f7fa;
+            background: #f1f6f8;
             margin: 0;
+            color: #243746;
         }
 
         header {
             background: #008b8b;
             color: white;
-            padding: 20px;
-            text-align: center;
+            padding: 18px 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        header h2 {
+            margin: 0;
+        }
+
+        nav {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        nav a, nav button {
+            color: white;
+            text-decoration: none;
+            border: 1px solid white;
+            background: transparent;
+            padding: 9px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        nav a:hover, nav button:hover {
+            background: white;
+            color: #008b8b;
         }
 
         .container {
-            max-width: 900px;
+            width: 92%;
+            max-width: 1100px;
             margin: 30px auto;
-            padding: 20px;
         }
 
-        .card {
+        .welcome {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+
+        .welcome h1 {
+            color: #006b70;
+        }
+
+        .section {
             background: white;
-            padding: 20px;
-            margin: 20px 0;
-            border-radius: 10px;
-            box-shadow: 0 3px 10px #ccc;
+            padding: 24px;
+            margin-bottom: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.07);
+        }
+
+        .section h2 {
+            color: #007b80;
+            margin-top: 0;
+            border-bottom: 2px solid #e2eeee;
+            padding-bottom: 12px;
+        }
+
+        .doctor-form, .doctor-card, .management-card {
+            border: 1px solid #dce7e9;
+            padding: 18px;
+            margin-top: 16px;
+            border-radius: 9px;
+            background: #fbfdfd;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 6px;
         }
 
         input, select {
-            padding: 10px;
-            margin: 8px 0;
             width: 100%;
-            box-sizing: border-box;
+            padding: 11px;
+            border: 1px solid #cbd8dc;
+            border-radius: 6px;
+            font-size: 14px;
+            background: white;
         }
 
         button {
+            border: none;
+            padding: 11px 17px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .add-btn {
             background: #008b8b;
             color: white;
-            padding: 12px 20px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
+            margin-top: 16px;
         }
 
-        .logout {
+        .save-btn {
+            background: #087e8b;
             color: white;
-            text-decoration: none;
+            margin-top: 14px;
         }
 
-        h2 {
-            color: #008b8b;
+        .delete-btn {
+            background: #d93636;
+            color: white;
+            margin-top: 14px;
+        }
+
+        .add-btn:hover, .save-btn:hover {
+            background: #006b70;
+        }
+
+        .delete-btn:hover {
+            background: #a91f1f;
+        }
+
+        .doctor-card h3 {
+            color: #006b70;
+            margin-top: 0;
+        }
+
+        .doctor-card p {
+            margin: 7px 0;
+        }
+
+        .doctor-card form {
+            margin-top: 12px;
+        }
+
+        .action-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .management-card form {
+            margin-top: 12px;
+        }
+
+        .management-card p {
+            margin: 7px 0;
+        }
+
+        .message {
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+            background: #e4f6e9;
+            color: #176b35;
+        }
+
+        .empty-message {
+            color: #777;
+            padding: 12px 0;
+        }
+
+        footer {
+            background: #006b70;
+            color: white;
+            text-align: center;
+            padding: 18px;
+            margin-top: 30px;
+        }
+
+        @media(max-width: 650px) {
+            header {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .section {
+                padding: 16px;
+            }
+
+            nav {
+                justify-content: center;
+            }
         }
     </style>
 </head>
@@ -62,109 +223,420 @@
 <body>
 
 <header>
-    <h1>SmartCare Staff Dashboard</h1>
-    <p>Welcome, Hospital Staff</p>
-    <a class="logout" href="/logout">Logout</a>
+    <h2>🏥 SmartCare Staff</h2>
+
+    <nav>
+        <a href="{{ url_for('home') }}" data-en="Home" data-te="హోమ్">Home</a>
+
+        <button type="button" onclick="toggleLanguage()">
+            తెలుగు / English
+        </button>
+
+        <a href="{{ url_for('logout') }}"
+           data-en="Logout"
+           data-te="లాగ్ అవుట్">Logout</a>
+    </nav>
 </header>
 
 <div class="container">
 
-    <!-- Flash Messages -->
+    <div class="welcome">
+        <h1 data-en="Staff Dashboard"
+            data-te="సిబ్బంది డాష్‌బోర్డ్">
+            Staff Dashboard
+        </h1>
+
+        <p data-en="Manage doctors, OP status and hospital beds."
+           data-te="డాక్టర్లు, OP స్థితి మరియు ఆసుపత్రి బెడ్లను నిర్వహించండి.">
+            Manage doctors, OP status and hospital beds.
+        </p>
+    </div>
+
     {% with messages = get_flashed_messages() %}
         {% for message in messages %}
-            <p style="color: green;">{{ message }}</p>
+            <div class="message">{{ message }}</div>
         {% endfor %}
     {% endwith %}
 
 
-    <!-- Doctor OP Management -->
-    <h2>Doctor OP Management</h2>
+    <!-- DOCTOR MANAGEMENT -->
 
-    {% for doctor in op_status %}
+    <section class="section">
 
-    <div class="card">
+        <h2 data-en="👨‍⚕️ Doctor Management"
+            data-te="👨‍⚕️ డాక్టర్ నిర్వహణ">
+            👨‍⚕️ Doctor Management
+        </h2>
 
-        <h3>{{ doctor.doctor_name }}</h3>
+        <p data-en="Only hospital staff can add, edit or delete doctor details."
+           data-te="ఆసుపత్రి సిబ్బంది మాత్రమే డాక్టర్ వివరాలను జోడించగలరు, మార్చగలరు లేదా తొలగించగలరు.">
+            Only hospital staff can add, edit or delete doctor details.
+        </p>
 
-        <p>Current Status: {{ doctor.status }}</p>
-        <p>Patients Waiting: {{ doctor.waiting }}</p>
-        <p>Remaining Slots: {{ doctor.remaining }}</p>
+        <!-- ADD DOCTOR -->
 
-        <form method="POST" action="/update-op">
+        <div class="doctor-form">
 
-            <input type="hidden"
-                   name="doctor_name"
-                   value="{{ doctor.doctor_name }}">
+            <h3 data-en="➕ Add New Doctor"
+                data-te="➕ కొత్త డాక్టర్‌ను జోడించండి">
+                ➕ Add New Doctor
+            </h3>
 
-            <label>OP Status</label>
+            <form action="{{ url_for('add_doctor') }}" method="POST">
 
-            <select name="status" required>
-                <option value="OP Not Started">OP Not Started</option>
-                <option value="OP Running">OP Running</option>
-                <option value="OP Completed">OP Completed</option>
-            </select>
+                <div class="form-grid">
 
-            <label>Patients Waiting</label>
+                    <div>
+                        <label data-en="Doctor Name"
+                               data-te="డాక్టర్ పేరు">Doctor Name</label>
+                        <input type="text"
+                               name="name"
+                               placeholder="Enter doctor name"
+                               required>
+                    </div>
 
-            <input type="number"
-                   name="waiting"
-                   min="0"
-                   value="{{ doctor.waiting }}"
-                   required>
+                    <div>
+                        <label data-en="Specialization"
+                               data-te="స్పెషలైజేషన్">Specialization</label>
+                        <input type="text"
+                               name="specialization"
+                               placeholder="Enter specialization"
+                               required>
+                    </div>
 
-            <label>Remaining Slots</label>
+                    <div>
+                        <label data-en="Working Days"
+                               data-te="పని చేసే రోజులు">Working Days</label>
+                        <input type="text"
+                               name="days"
+                               placeholder="Example: Monday - Saturday"
+                               required>
+                    </div>
 
-            <input type="number"
-                   name="remaining"
-                   min="0"
-                   value="{{ doctor.remaining }}"
-                   required>
+                    <div>
+                        <label data-en="OP Timings"
+                               data-te="OP సమయాలు">OP Timings</label>
+                        <input type="text"
+                               name="time"
+                               placeholder="Example: 9:00 AM - 1:00 PM"
+                               required>
+                    </div>
 
-            <button type="submit">Update OP Details</button>
+                    <div>
+                        <label data-en="Doctor Status"
+                               data-te="డాక్టర్ స్థితి">Doctor Status</label>
 
-        </form>
+                        <select name="status" required>
+                            <option value="Available">Available</option>
+                            <option value="Not Available">Not Available</option>
+                            <option value="On Leave">On Leave</option>
+                        </select>
+                    </div>
 
-    </div>
+                </div>
 
-    {% endfor %}
+                <button type="submit" class="add-btn"
+                        data-en="Add Doctor"
+                        data-te="డాక్టర్‌ను జోడించండి">
+                    Add Doctor
+                </button>
+
+            </form>
+        </div>
 
 
-    <!-- Hospital Bed Management -->
-    <h2>Hospital Bed Management</h2>
+        <!-- EXISTING DOCTORS -->
 
-    {% for bed in beds %}
+        <h3 data-en="📋 Existing Doctors"
+            data-te="📋 ప్రస్తుత డాక్టర్లు">
+            📋 Existing Doctors
+        </h3>
 
-    <div class="card">
+        {% for doctor in doctors %}
 
-        <h3>{{ bed.bed_type }}</h3>
+        <div class="doctor-card">
 
-        <p>Total Beds: {{ bed.total_beds }}</p>
-        <p>Available Beds: {{ bed.available_beds }}</p>
+            <h3>{{ doctor.name }}</h3>
 
-        <form method="POST" action="/update-beds">
+            <p><strong>Specialization:</strong> {{ doctor.specialization }}</p>
 
-            <input type="hidden"
-                   name="bed_type"
-                   value="{{ bed.bed_type }}">
+            <p><strong>Working Days:</strong> {{ doctor.days }}</p>
 
-            <label>Available Beds</label>
+            <p><strong>OP Timings:</strong> {{ doctor.time }}</p>
 
-            <input type="number"
-                   name="available_beds"
-                   min="0"
-                   max="{{ bed.total_beds }}"
-                   value="{{ bed.available_beds }}"
-                   required>
+            <p><strong>Status:</strong> {{ doctor.status }}</p>
 
-            <button type="submit">Update Bed Details</button>
+            <!-- EDIT DOCTOR -->
 
-        </form>
+            <form action="{{ url_for('edit_doctor', doctor_id=doctor.id) }}"
+                  method="POST">
 
-    </div>
+                <h4 data-en="Edit Doctor Details"
+                    data-te="డాక్టర్ వివరాలను మార్చండి">
+                    Edit Doctor Details
+                </h4>
 
-    {% endfor %}
+                <div class="form-grid">
+
+                    <div>
+                        <label>Doctor Name</label>
+                        <input type="text"
+                               name="name"
+                               value="{{ doctor.name }}"
+                               required>
+                    </div>
+
+                    <div>
+                        <label>Specialization</label>
+                        <input type="text"
+                               name="specialization"
+                               value="{{ doctor.specialization }}"
+                               required>
+                    </div>
+
+                    <div>
+                        <label>Working Days</label>
+                        <input type="text"
+                               name="days"
+                               value="{{ doctor.days }}"
+                               required>
+                    </div>
+
+                    <div>
+                        <label>OP Timings</label>
+                        <input type="text"
+                               name="time"
+                               value="{{ doctor.time }}"
+                               required>
+                    </div>
+
+                    <div>
+                        <label>Doctor Status</label>
+
+                        <select name="status" required>
+                            <option value="Available"
+                                {% if doctor.status == 'Available' %}selected{% endif %}>
+                                Available
+                            </option>
+
+                            <option value="Not Available"
+                                {% if doctor.status == 'Not Available' %}selected{% endif %}>
+                                Not Available
+                            </option>
+
+                            <option value="On Leave"
+                                {% if doctor.status == 'On Leave' %}selected{% endif %}>
+                                On Leave
+                            </option>
+                        </select>
+                    </div>
+
+                </div>
+
+                <button type="submit" class="save-btn">
+                    💾 Save Changes
+                </button>
+
+            </form>
+
+
+            <!-- DELETE DOCTOR -->
+
+            <form action="{{ url_for('delete_doctor', doctor_id=doctor.id) }}"
+                  method="POST"
+                  onsubmit="return confirm('Are you sure you want to delete this doctor?');">
+
+                <button type="submit" class="delete-btn">
+                    🗑️ Delete Doctor
+                </button>
+
+            </form>
+
+        </div>
+
+        {% else %}
+
+        <p class="empty-message">No doctors available.</p>
+
+        {% endfor %}
+
+    </section>
+
+
+    <!-- OP MANAGEMENT -->
+
+    <section class="section">
+
+        <h2 data-en="🏥 Doctor OP Management"
+            data-te="🏥 డాక్టర్ OP నిర్వహణ">
+            🏥 Doctor OP Management
+        </h2>
+
+        {% for op in op_status %}
+
+        <div class="management-card">
+
+            <h3>{{ op.doctor_name }}</h3>
+
+            <form action="{{ url_for('update_op') }}" method="POST">
+
+                <input type="hidden"
+                       name="doctor_name"
+                       value="{{ op.doctor_name }}">
+
+                <div class="form-grid">
+
+                    <div>
+                        <label>OP Status</label>
+
+                        <select name="status">
+                            <option value="Open"
+                                {% if op.status == 'Open' %}selected{% endif %}>
+                                Open
+                            </option>
+
+                            <option value="Closed"
+                                {% if op.status == 'Closed' %}selected{% endif %}>
+                                Closed
+                            </option>
+
+                            <option value="Not Started"
+                                {% if op.status == 'Not Started' %}selected{% endif %}>
+                                Not Started
+                            </option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label>Waiting Patients</label>
+                        <input type="number"
+                               name="waiting"
+                               min="0"
+                               value="{{ op.waiting }}">
+                    </div>
+
+                    <div>
+                        <label>Remaining OP Slots</label>
+                        <input type="number"
+                               name="remaining"
+                               min="0"
+                               value="{{ op.remaining }}">
+                    </div>
+
+                </div>
+
+                <button type="submit" class="save-btn">
+                    Update OP Status
+                </button>
+
+            </form>
+
+        </div>
+
+        {% else %}
+
+        <p class="empty-message">No OP records available.</p>
+
+        {% endfor %}
+
+    </section>
+
+
+    <!-- BED MANAGEMENT -->
+
+    <section class="section">
+
+        <h2 data-en="🛏️ Hospital Bed Management"
+            data-te="🛏️ ఆసుపత్రి బెడ్ నిర్వహణ">
+            🛏️ Hospital Bed Management
+        </h2>
+
+        {% for bed in beds %}
+
+        <div class="management-card">
+
+            <h3>{{ bed.bed_type }}</h3>
+
+            <p><strong>Total Beds:</strong> {{ bed.total_beds }}</p>
+
+            <form action="{{ url_for('update_beds') }}" method="POST">
+
+                <input type="hidden"
+                       name="bed_type"
+                       value="{{ bed.bed_type }}">
+
+                <label>Available Beds</label>
+
+                <input type="number"
+                       name="available_beds"
+                       min="0"
+                       max="{{ bed.total_beds }}"
+                       value="{{ bed.available_beds }}"
+                       required>
+
+                <button type="submit" class="save-btn">
+                    Update Bed Availability
+                </button>
+
+            </form>
+
+        </div>
+
+        {% else %}
+
+        <p class="empty-message">No bed records available.</p>
+
+        {% endfor %}
+
+    </section>
 
 </div>
+
+
+<footer>
+    <p>© 2026 SmartCare | Hospital Assistance System</p>
+</footer>
+
+
+<script>
+
+    function toggleLanguage() {
+
+        let currentLanguage =
+            localStorage.getItem("smartcare_language") || "en";
+
+        let newLanguage =
+            currentLanguage === "en" ? "te" : "en";
+
+        localStorage.setItem("smartcare_language", newLanguage);
+
+        applyLanguage(newLanguage);
+    }
+
+    function applyLanguage(language) {
+
+        document.querySelectorAll("[data-en]").forEach(function(element) {
+
+            if (language === "te") {
+                element.textContent = element.getAttribute("data-te");
+            } else {
+                element.textContent = element.getAttribute("data-en");
+            }
+
+        });
+
+    }
+
+    window.addEventListener("DOMContentLoaded", function() {
+
+        let savedLanguage =
+            localStorage.getItem("smartcare_language") || "en";
+
+        applyLanguage(savedLanguage);
+
+    });
+
+</script>
 
 </body>
 </html>
