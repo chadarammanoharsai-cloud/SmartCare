@@ -2,6 +2,7 @@
 import sqlite3
 from werkzeug.security import generate_password_hash
 
+
 def create_database():
 
     conn = sqlite3.connect("smartcare.db")
@@ -30,7 +31,8 @@ def create_database():
             (doctor_name, status, waiting, remaining)
             VALUES (?, ?, ?, ?)
         """, doctor)
-            # Hospital Bed Availability Table
+
+    # Hospital Bed Availability Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS bed_availability (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,7 +63,6 @@ def create_database():
         )
     """)
 
-    # Create default staff account
     username = "staff"
     password = generate_password_hash("SmartCare@123")
 
@@ -70,10 +71,24 @@ def create_database():
         VALUES (?, ?)
     """, (username, password))
 
+    # Medicine History Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS medicine_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            medicine_name TEXT NOT NULL,
+            generic_name TEXT,
+            strength TEXT,
+            manufacturer TEXT,
+            scanned_text TEXT,
+            scan_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     conn.commit()
     conn.close()
 
     print("SmartCare Database Updated Successfully!")
+
 
 if __name__ == "__main__":
     create_database()
