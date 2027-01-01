@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -141,6 +141,8 @@
         <a href="{{ url_for('medicine_reminder') }}">⏰ Medicine Reminders →</a>
         <a href="{{ url_for('medicine_history') }}">📋 Medicine History →</a>
         <a href="{{ url_for('doctor_info') }}">👨‍⚕️ Find Doctors →</a>
+        <a href="{{ url_for('book_appointment') }}">📅 Book Appointment →</a>
+        <a href="{{ url_for('my_appointments') }}">🗓️ My Appointments →</a>
     </div>
 </section>
 {% endif %}
@@ -183,6 +185,16 @@
                 <h3>Bed Availability</h3>
                 <p>Check ICU and general ward bed vacancies.</p>
                 <b>Check Beds →</b>
+            </div>
+        </a>
+
+        <a href="{{ url_for('book_appointment') }}" class="service-card">
+            <span class="service-icon">📅</span>
+            <div>
+                <small>PATIENT SERVICES</small>
+                <h3>Doctor Appointment Booking</h3>
+                <p>Choose a doctor, check available time slots and book an appointment.</p>
+                <b>Book Appointment →</b>
             </div>
         </a>
 
@@ -298,3 +310,5 @@
 
 </body>
 </html>
+
+```
