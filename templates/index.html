@@ -32,7 +32,14 @@
             <a href="{{ url_for('staff_login') }}">Staff Login</a>
         {% endif %}
     </nav>
-
+    <div style="display:flex; justify-content:flex-end; padding:10px 20px;">
+    <button id="languageToggle" onclick="toggleLanguage()"
+        style="padding:10px 16px; border:0; border-radius:8px;
+        background:#087f8c; color:white; cursor:pointer;
+        font-weight:bold;">
+        తెలుగు
+    </button>
+</div>
     <div class="nav-actions">
 
         {% if session.get('staff') %}
@@ -86,6 +93,11 @@
             <a href="{{ url_for('patient_login') }}" class="secondary-button">
                 Patient Login
             </a>
+            {% if session.get('patient_id') %}
+    <a href="{{ url_for('notifications') }}" class="secondary-button">
+        Notifications 🔔
+    </a>
+{% endif %}
         </div>
 
         <div class="trust-points">
@@ -406,5 +418,182 @@
 
 </footer>
 
+
+
+<script>
+const translations = {
+    "Home": "హోమ్",
+    "Services": "సేవలు",
+    "Emergency": "అత్యవసరం",
+    "Hospital Location": "ఆసుపత్రి చిరునామా",
+    "About": "గురించి",
+    "Staff Login": "సిబ్బంది లాగిన్",
+    "Staff Dashboard": "సిబ్బంది డాష్‌బోర్డ్",
+    "Staff Logout": "సిబ్బంది లాగౌట్",
+    "Patient Login": "రోగి లాగిన్",
+    "Notifications 🔔": "నోటిఫికేషన్లు 🔔",
+    "Register": "నమోదు",
+    "Logout": "లాగౌట్",
+
+    "HOSPITAL ASSISTANCE": "ఆసుపత్రి సహాయ సేవలు",
+    "SMART HOSPITAL INFORMATION SYSTEM": "స్మార్ట్ హాస్పిటల్ సమాచార వ్యవస్థ",
+    "Your Health,": "మీ ఆరోగ్యం,",
+    "Our": "మా",
+    "Priority": "ప్రాధాన్యత",
+    "Explore Services": "సేవలను చూడండి",
+
+    "Smart Hospital Information and Patient Assistance System. Access hospital information easily and save your valuable time.": "స్మార్ట్ హాస్పిటల్ సమాచారం మరియు రోగుల సహాయ వ్యవస్థ. ఆసుపత్రి సమాచారాన్ని సులభంగా తెలుసుకొని మీ విలువైన సమయాన్ని ఆదా చేసుకోండి.",
+
+    "✓ Doctor Information": "✓ వైద్యుల సమాచారం",
+    "✓ Live OP Status": "✓ ప్రస్తుత OP స్థితి",
+    "✓ Bed Availability": "✓ బెడ్ లభ్యత",
+
+    "Your Health Matters": "మీ ఆరోగ్యం ముఖ్యం",
+    "Healthcare information made accessible.": "ఆరోగ్య సమాచారాన్ని సులభంగా పొందండి.",
+
+    "SMARTCARE SERVICES": "స్మార్ట్‌కేర్ సేవలు",
+    "Our Services": "మా సేవలు",
+    "Access hospital information easily.": "ఆసుపత్రి సమాచారాన్ని సులభంగా తెలుసుకోండి.",
+
+    "YOUR PERSONAL SPACE": "మీ వ్యక్తిగత విభాగం",
+    "Patient Dashboard": "రోగి డాష్‌బోర్డ్",
+    "Welcome to your personal health dashboard.": "మీ వ్యక్తిగత ఆరోగ్య డాష్‌బోర్డ్‌కు స్వాగతం.",
+
+    "Doctor Information": "వైద్యుల సమాచారం",
+    "Live OP Status": "ప్రస్తుత OP స్థితి",
+    "Bed Availability": "బెడ్ లభ్యత",
+    "Doctor Appointment Booking": "డాక్టర్ అపాయింట్‌మెంట్",
+    "Medicine Scanner": "మందుల స్కానర్",
+    "Medicine Reminder": "మందుల రిమైండర్",
+    "Medicine History": "మందుల చరిత్ర",
+    "QR Scanner": "QR స్కానర్",
+
+    "Find doctors and availability": "వైద్యులు మరియు వారి అందుబాటు వివరాలు తెలుసుకోండి",
+    "Check OP availability": "OP అందుబాటు వివరాలు తెలుసుకోండి",
+    "Check ICU and ward beds": "ICU మరియు జనరల్ వార్డ్ బెడ్లను తెలుసుకోండి",
+
+    "💊 Medicine Scanner →": "💊 మందుల స్కానర్ →",
+    "⏰ Medicine Reminders →": "⏰ మందుల రిమైండర్లు →",
+    "📋 Medicine History →": "📋 మందుల చరిత్ర →",
+    "👨‍⚕️ Find Doctors →": "👨‍⚕️ వైద్యులను కనుగొనండి →",
+    "📅 Book Appointment →": "📅 అపాయింట్‌మెంట్ బుక్ చేయండి →",
+    "🗓️ My Appointments →": "🗓️ నా అపాయింట్‌మెంట్లు →",
+
+    "HOSPITAL INFORMATION": "ఆసుపత్రి సమాచారం",
+    "REAL-TIME INFORMATION": "తక్షణ సమాచారం",
+    "BED INFORMATION": "బెడ్ సమాచారం",
+    "PATIENT SERVICES": "రోగుల సేవలు",
+    "MEDICINE ASSISTANCE": "మందుల సహాయం",
+    "PERSONAL RECORDS": "వ్యక్తిగత రికార్డులు",
+    "QUICK ACCESS": "త్వరిత సేవలు",
+
+    "Check doctor details, working days and availability.": "వైద్యుల వివరాలు, పని దినాలు మరియు అందుబాటు తెలుసుకోండి.",
+    "Check current OP status and remaining patient slots.": "ప్రస్తుత OP స్థితి మరియు మిగిలిన రోగుల స్లాట్‌లను తెలుసుకోండి.",
+    "Check ICU and general ward bed vacancies.": "ICU మరియు జనరల్ వార్డ్ ఖాళీ బెడ్లను తెలుసుకోండి.",
+    "Choose a doctor, check available time slots and book an appointment.": "వైద్యుడిని ఎంచుకొని అందుబాటులో ఉన్న సమయాన్ని చూసి అపాయింట్‌మెంట్ బుక్ చేసుకోండి.",
+    "Scan medicine strips and tablets for information.": "మందుల వివరాల కోసం మెడిసిన్ స్ట్రిప్స్ మరియు టాబ్లెట్లను స్కాన్ చేయండి.",
+    "Set reminders to help remember medicine timings.": "మందులు తీసుకునే సమయాన్ని గుర్తుంచుకోవడానికి రిమైండర్లు సెట్ చేయండి.",
+    "View your saved medicine records.": "మీరు సేవ్ చేసిన మందుల వివరాలను చూడండి.",
+    "Access hospital information using QR codes.": "QR కోడ్‌లను ఉపయోగించి ఆసుపత్రి సమాచారాన్ని పొందండి.",
+
+    "View Doctors →": "వైద్యులను చూడండి →",
+    "Check OP Status →": "OP స్థితిని చూడండి →",
+    "Check Beds →": "బెడ్‌లను చూడండి →",
+    "Book Appointment →": "అపాయింట్‌మెంట్ బుక్ చేయండి →",
+    "Scan Medicine →": "మందును స్కాన్ చేయండి →",
+    "Set Reminder →": "రిమైండర్ సెట్ చేయండి →",
+    "View History →": "చరిత్రను చూడండి →",
+    "Open QR Scanner →": "QR స్కానర్ తెరవండి →",
+
+    "NEED IMMEDIATE HELP?": "తక్షణ సహాయం కావాలా?",
+    "Emergency Information": "అత్యవసర సమాచారం",
+    "Important emergency contact numbers.": "ముఖ్యమైన అత్యవసర సంప్రదింపు నంబర్లు.",
+    "Ambulance": "అంబులెన్స్",
+    "National Emergency": "జాతీయ అత్యవసర సేవ",
+    "Hospital Contact": "ఆసుపత్రి సంప్రదింపు",
+    "Emergency ambulance service": "అత్యవసర అంబులెన్స్ సేవ",
+    "National emergency response": "జాతీయ అత్యవసర స్పందన సేవ",
+    "SmartCare test contact number": "SmartCare పరీక్ష కోసం ఉపయోగించే ఫోన్ నంబర్",
+    "Call Now": "ఇప్పుడు కాల్ చేయండి",
+    "Call Hospital": "ఆసుపత్రికి కాల్ చేయండి",
+
+    "Use emergency numbers only for genuine emergencies. The hospital contact displayed is a test number, not an official hospital helpline.": "అత్యవసర పరిస్థితుల్లో మాత్రమే అత్యవసర నంబర్లను ఉపయోగించండి. ఇక్కడ చూపించిన ఆసుపత్రి ఫోన్ నంబర్ పరీక్ష కోసం మాత్రమే, ఇది అధికారిక హెల్ప్‌లైన్ కాదు.",
+
+    "FIND OUR HOSPITAL": "మా ఆసుపత్రిని కనుగొనండి",
+    "Hospital Address & Location": "ఆసుపత్రి చిరునామా మరియు స్థానం",
+    "Find the Rajampet Government Hospital easily using Google Maps.": "Google Maps ఉపయోగించి రాజంపేట ప్రభుత్వ ఆసుపత్రిని సులభంగా కనుగొనండి.",
+    "🏥 Government Hospital Rajampet": "🏥 రాజంపేట ప్రభుత్వ ఆసుపత్రి",
+    "Address:": "చిరునామా:",
+    "Location Code:": "లొకేషన్ కోడ్:",
+    "📍 Get Directions": "📍 దారి తెలుసుకోండి",
+
+    "Designed to make healthcare information accessible.": "ఆరోగ్య సమాచారాన్ని సులభంగా అందించడానికి రూపొందించబడింది.",
+    "© 2027 SmartCare | Smart Hospital Assistance System": "© 2027 SmartCare | స్మార్ట్ హాస్పిటల్ సహాయ వ్యవస్థ"
+};
+
+let currentLanguage = "en";
+let originalTexts = [];
+
+function toggleLanguage() {
+    const button = document.getElementById("languageToggle");
+
+    if (!button) return;
+
+    if (currentLanguage === "en") {
+        const walker = document.createTreeWalker(
+            document.body,
+            NodeFilter.SHOW_TEXT
+        );
+
+        let node;
+        originalTexts = [];
+
+        while (node = walker.nextNode()) {
+            const parent = node.parentElement;
+
+            if (
+                !parent ||
+                parent.closest("script, style, button#languageToggle")
+            ) {
+                continue;
+            }
+
+            const original = node.textContent;
+            const normalized = original.replace(/\s+/g, " ").trim();
+
+            if (translations[normalized]) {
+                originalTexts.push({
+                    node: node,
+                    text: original
+                });
+
+                const leading = original.match(/^\s*/)[0];
+                const trailing = original.match(/\s*$/)[0];
+
+                node.textContent =
+                    leading + translations[normalized] + trailing;
+            }
+        }
+
+        currentLanguage = "te";
+        button.textContent = "English";
+        document.documentElement.lang = "te";
+
+    } else {
+        originalTexts.forEach(item => {
+            item.node.textContent = item.text;
+        });
+
+        originalTexts = [];
+        currentLanguage = "en";
+        button.textContent = "తెలుగు";
+        document.documentElement.lang = "en";
+    }
+}
+</script>
+
+
+
+ 
 </body>
 </html>

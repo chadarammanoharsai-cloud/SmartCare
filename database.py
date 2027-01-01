@@ -8,9 +8,7 @@ def create_database():
     conn = sqlite3.connect("smartcare.db")
     cursor = conn.cursor()
 
-    # ---------------------------------
     # 1. OP Status Table
-    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS op_status (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -34,10 +32,7 @@ def create_database():
             VALUES (?, ?, ?, ?)
         """, doctor)
 
-    # ---------------------------------
     # 2. Bed Availability Table
-    # Preserve existing column names
-    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS bed_availability (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -59,9 +54,7 @@ def create_database():
             VALUES (?, ?, ?)
         """, bed)
 
-    # ---------------------------------
     # 3. Staff Table
-    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS staff (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,9 +77,7 @@ def create_database():
             generate_password_hash("SmartCare@123")
         ))
 
-    # ---------------------------------
     # 4. Medicine History Table
-    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS medicine_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,9 +90,7 @@ def create_database():
         )
     """)
 
-    # ---------------------------------
     # 5. Appointments Table
-    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS appointments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,9 +115,7 @@ def create_database():
         WHERE status = 'Booked'
     """)
 
-    # ---------------------------------
     # 6. OP Slot Allocation Table
-    # ---------------------------------
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS op_slot_allocations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,6 +135,25 @@ def create_database():
             CHECK (online_slots >= 0),
             CHECK (total_slots = offline_slots + online_slots)
         )
+    """)
+
+    # 7. Patient Notifications Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            patient_id INTEGER,
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            notification_type TEXT DEFAULT 'OP',
+            is_read INTEGER DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS
+        idx_notifications_patient
+        ON notifications (patient_id, is_read)
     """)
 
     conn.commit()

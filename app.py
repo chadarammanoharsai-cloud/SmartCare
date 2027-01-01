@@ -2929,6 +2929,7 @@ def logout():
 # Update OP Details - Staff Only
 # --------------------------------------------------
 
+
 @app.route("/update-op", methods=["POST"])
 @staff_required
 def update_op():
@@ -2940,14 +2941,11 @@ def update_op():
     status = request.form.get("status")
 
     try:
-
         waiting = int(request.form.get("waiting"))
         remaining = int(request.form.get("remaining"))
 
     except (ValueError, TypeError):
-
         flash("Please enter valid numbers.")
-
         return redirect(url_for("staff_dashboard"))
 
     allowed_statuses = [
@@ -2961,20 +2959,21 @@ def update_op():
         or waiting < 0
         or remaining < 0
     ):
-
         flash("Invalid OP details.")
-
         return redirect(url_for("staff_dashboard"))
 
     conn = get_db_connection()
 
-    doctor = conn.execute("""
-        SELECT id
-        FROM op_status
-        WHERE doctor_name = ?
-    """, (doctor_name,)).fetchone()
+    try:
+        doctor = conn.execute("""
+            SELECT id
+            FROM op_status
+            WHERE doctor_name = ?
+        """, (doctor_name,)).fetchone()
 
-    if doctor:
+        if not doctor:
+            flash("Doctor not found.")
+            return redirect(url_for("staff_dashboard"))
 
         conn.execute("""
             UPDATE op_status
@@ -2989,19 +2988,99 @@ def update_op():
             doctor_name
         ))
 
+        # Create notifications for registered patients
+        patients = conn.execute("""
+            SELECT id FROM patients
+        """).fetchall()
+
+        current_time = datetime.now(
+            ZoneInfo("Asia/Kolkata")
+        ).strftime("%Y-%m-%d %H:%M:%S")
+
+        title = "OP Status Updated"
+
+        message = (
+            f"{doctor_name}: {status}. "
+            f"Patients waiting: {waiting}. "
+            f"Remaining slots: {remaining}."
+        )
+
+        for patient in patients:
+            conn.execute("""
+                INSERT INTO notifications (
+                    patient_id,
+                    title,
+                    message,
+                    notification_type,
+                    is_read,
+                    created_at
+                )
+                VALUES (?, ?, ?, 'OP', 0, ?)
+            """, (
+                patient["id"],
+                title,
+                message,
+                current_time
+            ))
+
         conn.commit()
 
-        flash("OP details updated successfully!")
+        flash(
+            "OP details updated and patient notifications created!"
+        )
 
-    else:
+    except Exception:
+        conn.rollback()
+        app.logger.exception("OP notification update failed")
+        flash("Unable to update OP details. Please try again.")
 
-        flash("Doctor not found.")
-
-    conn.close()
+    finally:
+        conn.close()
 
     return redirect(url_for("staff_dashboard"))
 
 
+@app.route("/notifications")
+@patient_required
+def notifications():
+
+    conn = get_db_connection()
+
+    items = conn.execute("""
+        SELECT id, title, message,
+               notification_type, is_read, created_at
+        FROM notifications
+        WHERE patient_id = ?
+        ORDER BY id DESC
+    """, (session["patient_id"],)).fetchall()
+
+    conn.close()
+
+    return render_template(
+        "notifications.html",
+        notifications=items
+    )
+
+
+@app.route("/notifications/read", methods=["POST"])
+@patient_required
+def mark_notifications_read():
+
+    conn = get_db_connection()
+
+    conn.execute("""
+        UPDATE notifications
+        SET is_read = 1
+        WHERE patient_id = ?
+    """, (session["patient_id"],))
+
+    conn.commit()
+    conn.close()
+
+    flash("All notifications marked as read.")
+
+    return redirect(url_for("notifications"))
+ 
 # --------------------------------------------------
 # Update Bed Availability - Staff Only
 # --------------------------------------------------

@@ -1,0 +1,114 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartCare Notifications</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f7fa;
+            margin: 0;
+            padding: 25px;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+        }
+
+        h2 {
+            color: #087f8c;
+        }
+
+        .notification {
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 8px;
+            background: #f1f5f9;
+            border-left: 5px solid #087f8c;
+        }
+
+        .unread {
+            background: #e6f7f8;
+            border-left-color: #e09b25;
+        }
+
+        .notification small {
+            color: #666;
+        }
+
+        button, .home-link {
+            display: inline-block;
+            padding: 10px 16px;
+            background: #087f8c;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            text-decoration: none;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .empty {
+            color: #666;
+            padding: 20px 0;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+
+        <h2>🔔 My Notifications</h2>
+
+        <form method="POST" action="{{ url_for('mark_notifications_read') }}">
+            <button type="submit">Mark All as Read</button>
+        </form>
+
+        {% if notifications %}
+
+            {% for item in notifications %}
+
+                <div class="notification {% if not item['is_read'] %}unread{% endif %}">
+
+                    <h3>{{ item['title'] }}</h3>
+
+                    <p>{{ item['message'] }}</p>
+
+                    <small>
+                        Type: {{ item['notification_type'] }}
+                        |
+                        {{ item['created_at'] }}
+                    </small>
+
+                    <p>
+                        {% if item['is_read'] %}
+                            <small>✓ Read</small>
+                        {% else %}
+                            <strong>● Unread</strong>
+                        {% endif %}
+                    </p>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <p class="empty">No notifications available.</p>
+
+        {% endif %}
+
+        <a class="home-link" href="{{ url_for('home') }}">
+            Back to Home
+        </a>
+
+    </div>
+</body>
+</html>
